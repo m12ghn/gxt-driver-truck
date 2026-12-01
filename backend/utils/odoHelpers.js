@@ -19,20 +19,21 @@ function fail(status, body) {
   return { ok: false, status, body: { success: false, ...body } };
 }
 
-async function findPreviousOdo(vehicleId, ngay) {
+async function findNeighborOdo(vehicleId, ngay, direction) {
   if (!vehicleId || !ngay) return null;
+  const before = direction === "before";
 
   const [rows] = await sequelize.query(
     `
     SELECT CAST(COALESCE("odoCheckOut", "odoCheckIn") AS INTEGER) AS odo
     FROM "Assignments"
     WHERE "vehicleId" = :vehicleId
-      AND "ngay" < :ngay
+      AND "ngay" ${before ? "<" : ">"} :ngay
       AND ("odoCheckOut" IS NOT NULL OR "odoCheckIn" IS NOT NULL)
     ORDER BY
-      "ngay" DESC NULLS LAST,
-      COALESCE("checkOutTime", "checkInTime") DESC NULLS LAST,
-      "id" DESC
+      "ngay" ${before ? "DESC" : "ASC"} NULLS LAST,
+      COALESCE("checkOutTime", "checkInTime") ${before ? "DESC" : "ASC"} NULLS LAST,
+      "id" ${before ? "DESC" : "ASC"}
     LIMIT 1
     `,
     { replacements: { vehicleId, ngay } }
@@ -40,6 +41,14 @@ async function findPreviousOdo(vehicleId, ngay) {
 
   const odo = Number(rows?.[0]?.odo);
   return Number.isFinite(odo) ? odo : null;
+}
+
+async function findPreviousOdo(vehicleId, ngay) {
+  return findNeighborOdo(vehicleId, ngay, "before");
+}
+
+async function findNextOdo(vehicleId, ngay) {
+  return findNeighborOdo(vehicleId, ngay, "after");
 }
 
 async function getVehicleKm(vehicleId) {
@@ -57,14 +66,34 @@ async function validateCheckInOdo({ vehicleId, ngay, odo }) {
     return fail(400, { message: "Số ODO không hợp lệ." });
   }
 
-  const lastOdo =
-    (await findPreviousOdo(vehicleId, assignmentDateText(ngay))) ??
-    (await getVehicleKm(vehicleId));
+  const ngayText = assignmentDateText(ngay);
+  const lastOdo = await findPreviousOdo(vehicleId, ngayText);
+  const nextOdo = await findNextOdo(vehicleId, ngayText);
+
   if (lastOdo != null && value <= lastOdo) {
     return fail(400, {
-      message: `Số ODO phải lớn hơn ODO gần nhất của xe (${lastOdo}). Vui lòng kiểm tra lại đồng hồ ODO.`,
+      message: `Số ODO phải lớn hơn ODO chuyến trước (${lastOdo}). Vui lòng kiểm tra lại đồng hồ ODO.`,
       lastOdo,
     });
+  }
+
+  if (nextOdo != null && value >= nextOdo) {
+    return fail(400, {
+      message: `Số ODO phải nhỏ hơn ODO chuyến sau (${nextOdo}).`,
+      nextOdo,
+    });
+  }
+
+  // Chỉ lấy km hiện tại của xe khi chưa có chuyến trước lẫn chuyến sau
+  // (xe mới). Không dùng km ngày mới hơn để chặn Check In hộ ngày cũ.
+  if (lastOdo == null && nextOdo == null) {
+    const km = await getVehicleKm(vehicleId);
+    if (km != null && value <= km) {
+      return fail(400, {
+        message: `Số ODO phải lớn hơn ODO gần nhất của xe (${km}). Vui lòng kiểm tra lại đồng hồ ODO.`,
+        lastOdo: km,
+      });
+    }
   }
 
   return { ok: true, odo: value };
@@ -95,11 +124,20 @@ async function validateCheckOutOdo({
     });
   }
 
-  const lastOdo = await findPreviousOdo(vehicleId, assignmentDateText(ngay));
+  const ngayText = assignmentDateText(ngay);
+  const lastOdo = await findPreviousOdo(vehicleId, ngayText);
   if (lastOdo != null && checkOut <= lastOdo) {
     return fail(400, {
-      message: `Số ODO phải lớn hơn ODO gần nhất của xe (${lastOdo}). Vui lòng kiểm tra lại đồng hồ ODO.`,
+      message: `Số ODO phải lớn hơn ODO chuyến trước (${lastOdo}). Vui lòng kiểm tra lại đồng hồ ODO.`,
       lastOdo,
+    });
+  }
+
+  const nextOdo = await findNextOdo(vehicleId, ngayText);
+  if (nextOdo != null && checkOut >= nextOdo) {
+    return fail(400, {
+      message: `Số ODO phải nhỏ hơn ODO chuyến sau (${nextOdo}).`,
+      nextOdo,
     });
   }
 
@@ -123,6 +161,7 @@ module.exports = {
   isConfirmed,
   parseOdo,
   findPreviousOdo,
+  findNextOdo,
   validateCheckInOdo,
   validateCheckOutOdo,
 };
