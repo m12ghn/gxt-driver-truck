@@ -106,6 +106,14 @@ export const deleteAssignment = (id) => {
 // ==============================
 // Import Excel
 // ==============================
+export const downloadAssignmentTemplate = (duAn) => {
+  const params = new URLSearchParams();
+  if (duAn) params.append("duAn", duAn);
+  return api.get(`/assignments/template?${params.toString()}`, {
+    responseType: "blob",
+  });
+};
+
 export const importAssignmentExcel = (file, onUploadProgress, duAn) => {
 
   const formData = new FormData();

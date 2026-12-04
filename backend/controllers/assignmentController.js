@@ -388,6 +388,54 @@ exports.exportExcel = async (req, res) => {
   }
 };
 
+exports.downloadTemplate = (req, res) => {
+  const hcm = isVungHcm(req.query.duAn);
+  const rows = hcm
+    ? [
+        {
+          Ngày: "04/12/2026",
+          Ca: "Ca 1",
+          "ID bưu cục": "5001",
+          "Bưu cục": "Bưu cục mẫu - Q.1",
+          "Biển số": "50F-12345",
+          MSNV: "123456",
+        },
+      ]
+    : [
+        {
+          Ngày: "04/12/2026",
+          Ca: "Ca 1",
+          "ID kho": "2039004",
+          Kho: "Kho Giao Hàng Nhanh - Tân Bình",
+          "Biển số": "50F-12345",
+          MSNV: "123456",
+        },
+      ];
+
+  const worksheet = XLSX.utils.json_to_sheet(rows);
+  const workbook = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(workbook, worksheet, "PhanCong");
+
+  const buffer = XLSX.write(workbook, {
+    type: "buffer",
+    bookType: "xlsx",
+  });
+
+  const filename = hcm
+    ? "mau-phan-cong-vung-hcm.xlsx"
+    : "mau-phan-cong-gxt.xlsx";
+
+  res.setHeader(
+    "Content-Disposition",
+    `attachment; filename="${filename}"`
+  );
+  res.setHeader(
+    "Content-Type",
+    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+  );
+  res.send(buffer);
+};
+
 // ==============================
 // Thêm phân công
 // ==============================

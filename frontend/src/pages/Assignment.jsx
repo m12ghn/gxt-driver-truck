@@ -32,6 +32,7 @@ import AssignmentDetailDialog from "../components/AssignmentDetailDialog";
 import {
   getAssignments,
   importAssignmentExcel,
+  downloadAssignmentTemplate,
   deleteAssignment,
   exportAssignmentExcel,
 } from "../api/assignmentApi";
@@ -206,6 +207,26 @@ export default function Assignment({ duAn = DU_AN_GXT }) {
 
     }
 
+  }
+
+  async function handleDownloadTemplate() {
+    try {
+      const res = await downloadAssignmentTemplate(duAn);
+      const url = window.URL.createObjectURL(new Blob([res.data]));
+      const link = document.createElement("a");
+      link.href = url;
+      link.setAttribute(
+        "download",
+        hcm ? "mau-phan-cong-vung-hcm.xlsx" : "mau-phan-cong-gxt.xlsx"
+      );
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      window.URL.revokeObjectURL(url);
+    } catch (err) {
+      console.error(err);
+      alert("Tải mẫu Excel thất bại.");
+    }
   }
 
   function formatDate(date) {
@@ -433,6 +454,14 @@ export default function Assignment({ duAn = DU_AN_GXT }) {
               }}
             >
               + PHÂN CÔNG
+            </Button>
+
+            <Button
+              variant="outlined"
+              size="small"
+              onClick={handleDownloadTemplate}
+            >
+              TẢI MẪU
             </Button>
 
             <Button

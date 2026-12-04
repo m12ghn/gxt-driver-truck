@@ -114,6 +114,8 @@ router.put(
 // ==============================
 router.get("/export", adminSide, assignmentController.exportExcel);
 
+router.get("/template", adminSide, assignmentController.downloadTemplate);
+
 // ==============================
 // Danh sách tất cả phân công
 // ==============================
