@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import {
   Box,
@@ -22,6 +22,7 @@ import {
   DialogActions,
   LinearProgress,
 } from "@mui/material";
+import SearchIcon from "@mui/icons-material/Search";
 
 import AssignmentDialog from "../components/AssignmentDialog";
 import WarehouseRejectDialog from "../components/WarehouseRejectDialog";
@@ -138,6 +139,7 @@ export default function Assignment({ duAn = DU_AN_GXT }) {
   const [khoFilter, setKhoFilter] = useState("");
   const [managedKhoList, setManagedKhoList] = useState(userKhoList);
   const [importState, setImportState] = useState(null);
+  const requestIdRef = useRef(0);
 
   useEffect(() => {
     if (!isScoped) return;
@@ -150,19 +152,20 @@ export default function Assignment({ duAn = DU_AN_GXT }) {
   }, [isScoped]);
 
   useEffect(() => {
-
     loadAssignments();
-
-  }, [fromDate, toDate, duAn]);
+  }, [duAn]);
 
   async function loadAssignments() {
+    const requestId = ++requestIdRef.current;
     setLoading(true);
     setLoadError("");
 
     try {
       const res = await getAssignments(fromDate, toDate, duAn);
+      if (requestId !== requestIdRef.current) return;
       setAssignments(res.data?.data || []);
     } catch (err) {
+      if (requestId !== requestIdRef.current) return;
       console.error(err);
       setAssignments([]);
       setLoadError(
@@ -170,7 +173,9 @@ export default function Assignment({ duAn = DU_AN_GXT }) {
           "Không tải được danh sách phân công."
       );
     } finally {
-      setLoading(false);
+      if (requestId === requestIdRef.current) {
+        setLoading(false);
+      }
     }
   }
 
@@ -355,27 +360,6 @@ export default function Assignment({ duAn = DU_AN_GXT }) {
     setOpenConfirm(true);
   }
 
-  if (loading) {
-    return (
-      <Box display="flex" justifyContent="center" mt={6}>
-        <CircularProgress />
-      </Box>
-    );
-  }
-
-  if (loadError) {
-    return (
-      <Box mt={2}>
-        <Typography color="error" mb={2}>
-          {loadError}
-        </Typography>
-        <Button variant="contained" onClick={loadAssignments}>
-          Thử lại
-        </Button>
-      </Box>
-    );
-  }
-
   const khoOptions = [
     ...new Set(
       assignments
@@ -505,11 +489,16 @@ export default function Assignment({ duAn = DU_AN_GXT }) {
       >
 
         <Stack
+          component="form"
           direction="row"
           spacing={2}
           flexWrap="wrap"
           alignItems="center"
           mb={2}
+          onSubmit={(e) => {
+            e.preventDefault();
+            loadAssignments();
+          }}
         >
 
           <TextField
@@ -637,6 +626,17 @@ export default function Assignment({ duAn = DU_AN_GXT }) {
 
           </TextField>
 
+          <Button
+            type="submit"
+            variant="contained"
+            size="small"
+            startIcon={<SearchIcon />}
+            disabled={loading}
+            sx={{ height: 40 }}
+          >
+            {loading ? "ĐANG TẢI..." : "XEM"}
+          </Button>
+
         </Stack>
 
       </Paper>
@@ -693,6 +693,15 @@ export default function Assignment({ duAn = DU_AN_GXT }) {
       </Box>
 
       <Paper sx={{ flex: 1, minHeight: 0, display: "flex", flexDirection: "column", overflow: "hidden" }}>
+        {loading && <LinearProgress />}
+        {loadError && (
+          <Box px={2} py={1.5} display="flex" alignItems="center" gap={2}>
+            <Typography color="error">{loadError}</Typography>
+            <Button size="small" variant="outlined" onClick={loadAssignments}>
+              Thử lại
+            </Button>
+          </Box>
+        )}
 
         <TableContainer sx={{ flex: 1, minHeight: 0, overflow: "auto", WebkitOverflowScrolling: "touch" }}>
         <Table stickyHeader size="small" sx={{ minWidth: 1500 }}>
@@ -724,7 +733,20 @@ export default function Assignment({ duAn = DU_AN_GXT }) {
 
           </TableHead>
 
-          <TableBody>{filteredAssignments.map((item) => (
+          <TableBody>
+          {loading && assignments.length === 0 ? (
+            <TableRow>
+              <TableCell colSpan={isAdmin ? 13 : 12} align="center" sx={{ py: 6 }}>
+                <CircularProgress size={28} />
+              </TableCell>
+            </TableRow>
+          ) : filteredAssignments.length === 0 ? (
+            <TableRow>
+              <TableCell colSpan={isAdmin ? 13 : 12} align="center" sx={{ py: 4 }}>
+                Không có phân công trong khoảng đã xem.
+              </TableCell>
+            </TableRow>
+          ) : filteredAssignments.map((item) => (
 
   <TableRow key={item.id} hover>
 
@@ -1037,7 +1059,8 @@ export default function Assignment({ duAn = DU_AN_GXT }) {
 
   </TableRow>
 
-))}          </TableBody>
+))}
+          </TableBody>
 
         </Table>
         </TableContainer>
