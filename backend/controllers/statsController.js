@@ -75,6 +75,43 @@ function parseQueryKhoList(raw) {
   return [...new Set(names)];
 }
 
+function parseQueryNameList(raw) {
+  const chunks = Array.isArray(raw) ? raw : [raw];
+  const names = [];
+  for (const chunk of chunks) {
+    const text = String(chunk || "").trim();
+    if (!text) continue;
+    names.push(
+      ...text
+        .split("|")
+        .map((item) => item.trim())
+        .filter(Boolean)
+    );
+  }
+  return [...new Set(names)];
+}
+
+async function resolveLoaiXeVehicleIds(loaiXeQuery) {
+  const selected = parseQueryNameList(loaiXeQuery);
+  if (!selected.length) return { selected, vehicleIds: null };
+  const rows = await Vehicle.findAll({
+    where: { loaiXe: { [Op.in]: selected } },
+    attributes: ["id"],
+    raw: true,
+  });
+  return {
+    selected,
+    vehicleIds: rows.map((row) => row.id),
+  };
+}
+
+function applyVehicleTypeFilter(where, vehicleIds) {
+  if (!vehicleIds) return;
+  where.vehicleId = {
+    [Op.in]: vehicleIds.length ? vehicleIds : [-1],
+  };
+}
+
 function resolveDashboardRange(query = {}) {
   const todayStr = vietnamToday();
   let from = assignmentDateKey(query.from) || todayStr;
@@ -235,17 +272,23 @@ exports.getDashboardStats = async (req, res) => {
     const khoFilter = resolveDashboardKhoFilter(req, req.query.kho);
     const scopedKho = getScopedKho(req);
     const selectedKho = parseQueryKhoList(req.query.kho);
+    const { selected: selectedLoaiXe, vehicleIds } =
+      await resolveLoaiXeVehicleIds(req.query.loaiXe);
 
     const where = applyWarehouseScope(req, {
       ngay: { [Op.between]: [from, to] },
     });
     if (khoFilter) where.kho = khoFilter;
+    applyVehicleTypeFilter(where, vehicleIds);
 
     const resourceWhere = khoFilter
       ? { kho: khoFilter }
       : scopedKho
         ? { kho: warehouseKhoFilter(scopedKho) }
         : {};
+    if (selectedLoaiXe.length) {
+      resourceWhere.loaiXe = { [Op.in]: selectedLoaiXe };
+    }
 
     const assignments = await Assignment.findAll({
       where,
@@ -296,6 +339,7 @@ exports.getDashboardStats = async (req, res) => {
         kho: scopedKho,
         khoList: parseKhoList(scopedKho),
         selectedKho,
+        selectedLoaiXe,
       },
     });
     kickOverdueMark();
@@ -318,6 +362,7 @@ exports.getAlerts = async (req, res) => {
   try {
     const { from, to } = resolveDashboardRange(req.query);
     const khoFilter = resolveDashboardKhoFilter(req, req.query.kho);
+    const { vehicleIds } = await resolveLoaiXeVehicleIds(req.query.loaiXe);
 
     const includeMin = [
       { model: Vehicle, attributes: VEHICLE_MIN_ATTRS },
@@ -328,6 +373,7 @@ exports.getAlerts = async (req, res) => {
       ngay: { [Op.between]: [from, to] },
     });
     if (khoFilter) rangeWhere.kho = khoFilter;
+    applyVehicleTypeFilter(rangeWhere, vehicleIds);
 
     const todayAssignments = await Assignment.findAll({
       where: rangeWhere,
@@ -340,6 +386,7 @@ exports.getAlerts = async (req, res) => {
       ngay: { [Op.between]: [from, to] },
     });
     if (khoFilter) pendingWhere.kho = khoFilter;
+    applyVehicleTypeFilter(pendingWhere, vehicleIds);
     const pendingWarehouse = await Assignment.findAll({
       where: pendingWhere,
       attributes: ASSIGNMENT_STATS_ATTRS,

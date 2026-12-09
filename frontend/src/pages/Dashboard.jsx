@@ -54,6 +54,7 @@ import {
 import { isLocationScoped } from "../utils/userScope";
 
 const REFRESH_MS = 45000;
+const LOAI_XE_OPTIONS = ["Van", "Van điện", "1T9", "5T", "8T", "15T"];
 
 function shortKho(kho) {
   if (!kho) return "Không rõ kho";
@@ -199,6 +200,7 @@ export default function Dashboard() {
   const [fromDate, setFromDate] = useState(last7From);
   const [toDate, setToDate] = useState(todayStr);
   const [selectedKho, setSelectedKho] = useState([]);
+  const [selectedLoaiXe, setSelectedLoaiXe] = useState([]);
   const [khoOptions, setKhoOptions] = useState(
     isScoped && managedKhoList.length ? managedKhoList : fallbackWarehouses
   );
@@ -235,22 +237,35 @@ export default function Dashboard() {
 
     const timer = setInterval(() => loadAll(false), REFRESH_MS);
     return () => clearInterval(timer);
-  }, [fromDate, toDate, selectedKho]);
+  }, [fromDate, toDate, selectedKho, selectedLoaiXe]);
 
   async function loadAll(isFirst = false) {
     if (!hasLoadedRef.current) setLoading(true);
     else setRefreshing(true);
 
     const khoQuery = selectedKho.length ? selectedKho.join("|") : undefined;
+    const loaiXeQuery = selectedLoaiXe.length
+      ? selectedLoaiXe.join("|")
+      : undefined;
 
     try {
-      const statsRes = await getDashboardStats(fromDate, toDate, khoQuery);
+      const statsRes = await getDashboardStats(
+        fromDate,
+        toDate,
+        khoQuery,
+        loaiXeQuery
+      );
       setStats(statsRes.data.data);
       setLoadError("");
       setLoading(false);
 
       try {
-        const alertsRes = await getAlerts(fromDate, toDate, khoQuery);
+        const alertsRes = await getAlerts(
+          fromDate,
+          toDate,
+          khoQuery,
+          loaiXeQuery
+        );
         setAlerts(alertsRes.data.data || { counts: {}, items: [] });
       } catch (alertErr) {
         console.error(alertErr);
@@ -441,6 +456,9 @@ export default function Dashboard() {
                 ? ` ${formatKhoLabel(
                     stats.khoList || stats.kho || user?.khoList || user?.kho
                   )}`
+                : ""}
+              {selectedLoaiXe.length
+                ? ` · ${selectedLoaiXe.join(" · ")}`
                 : ""}{" "}
               {isSingleDay ? "ngày" : "từ"} {periodLabel}
             </Typography>
@@ -566,8 +584,38 @@ export default function Dashboard() {
               </Select>
             </FormControl>
           )}
+          <FormControl
+            size="small"
+            sx={{ minWidth: 180, maxWidth: 280, bgcolor: "#fff", borderRadius: 1 }}
+          >
+            <InputLabel id="dashboard-loaixe-label" shrink>
+              Loại xe
+            </InputLabel>
+            <Select
+              labelId="dashboard-loaixe-label"
+              multiple
+              displayEmpty
+              notched
+              label="Loại xe"
+              value={selectedLoaiXe}
+              onChange={(e) => {
+                const next = e.target.value;
+                setSelectedLoaiXe(Array.isArray(next) ? next : [next].filter(Boolean));
+              }}
+              renderValue={(selected) =>
+                selected.length ? selected.join(" · ") : "Tất cả loại xe"
+              }
+            >
+              {LOAI_XE_OPTIONS.map((item) => (
+                <MenuItem key={item} value={item}>
+                  <Checkbox checked={selectedLoaiXe.includes(item)} />
+                  <ListItemText primary={item} />
+                </MenuItem>
+              ))}
+            </Select>
+          </FormControl>
         </Stack>
-        {selectedKho.length > 0 && (
+        {(selectedKho.length > 0 || selectedLoaiXe.length > 0) && (
           <Stack direction="row" spacing={0.75} flexWrap="wrap" useFlexGap mt={1.25}>
             {selectedKho.map((kho) => (
               <Chip
@@ -576,6 +624,19 @@ export default function Dashboard() {
                 label={shortKhoName(kho)}
                 onDelete={() =>
                   setSelectedKho((prev) => prev.filter((item) => item !== kho))
+                }
+                sx={{ bgcolor: "rgba(255,255,255,0.92)", color: brand.ink }}
+              />
+            ))}
+            {selectedLoaiXe.map((loaiXe) => (
+              <Chip
+                key={loaiXe}
+                size="small"
+                label={loaiXe}
+                onDelete={() =>
+                  setSelectedLoaiXe((prev) =>
+                    prev.filter((item) => item !== loaiXe)
+                  )
                 }
                 sx={{ bgcolor: "rgba(255,255,255,0.92)", color: brand.ink }}
               />
