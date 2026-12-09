@@ -91,11 +91,20 @@ function parseQueryNameList(raw) {
   return [...new Set(names)];
 }
 
+function loaiXeMatchWhere(selected) {
+  if (!selected.length) return null;
+  return {
+    [Op.or]: selected.map((name) => ({
+      loaiXe: { [Op.iLike]: String(name).trim() },
+    })),
+  };
+}
+
 async function resolveLoaiXeVehicleIds(loaiXeQuery) {
   const selected = parseQueryNameList(loaiXeQuery);
   if (!selected.length) return { selected, vehicleIds: null };
   const rows = await Vehicle.findAll({
-    where: { loaiXe: { [Op.in]: selected } },
+    where: loaiXeMatchWhere(selected),
     attributes: ["id"],
     raw: true,
   });
@@ -286,9 +295,9 @@ exports.getDashboardStats = async (req, res) => {
       : scopedKho
         ? { kho: warehouseKhoFilter(scopedKho) }
         : {};
-    if (selectedLoaiXe.length) {
-      resourceWhere.loaiXe = { [Op.in]: selectedLoaiXe };
-    }
+    const vehicleWhere = { ...resourceWhere };
+    const loaiXeWhere = loaiXeMatchWhere(selectedLoaiXe);
+    if (loaiXeWhere) Object.assign(vehicleWhere, loaiXeWhere);
 
     const assignments = await Assignment.findAll({
       where,
@@ -296,7 +305,7 @@ exports.getDashboardStats = async (req, res) => {
       raw: true,
     });
     const vehicles = await Vehicle.findAll({
-      where: resourceWhere,
+      where: vehicleWhere,
       attributes: ["trangThai"],
     });
     const drivers = await Driver.findAll({
