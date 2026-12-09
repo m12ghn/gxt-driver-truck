@@ -36,6 +36,7 @@ import LocalShippingIcon from "@mui/icons-material/LocalShipping";
 import PersonIcon from "@mui/icons-material/Person";
 import ShowChartIcon from "@mui/icons-material/ShowChart";
 import RefreshIcon from "@mui/icons-material/Refresh";
+import SearchIcon from "@mui/icons-material/Search";
 import NotificationsActiveIcon from "@mui/icons-material/NotificationsActive";
 import KeyboardArrowDownIcon from "@mui/icons-material/KeyboardArrowDown";
 import WarehouseIcon from "@mui/icons-material/Warehouse";
@@ -212,6 +213,13 @@ export default function Dashboard() {
   const [expandedKho, setExpandedKho] = useState(null);
   const [loadError, setLoadError] = useState("");
   const hasLoadedRef = useRef(false);
+  const requestIdRef = useRef(0);
+  const queryRef = useRef({
+    fromDate: last7From,
+    toDate: todayStr,
+    selectedKho: [],
+    selectedLoaiXe: [],
+  });
 
   useEffect(() => {
     getWarehouses()
@@ -237,35 +245,51 @@ export default function Dashboard() {
 
     const timer = setInterval(() => loadAll(false), REFRESH_MS);
     return () => clearInterval(timer);
-  }, [fromDate, toDate, selectedKho, selectedLoaiXe]);
+  }, []);
+
+  function applyFiltersAndLoad() {
+    queryRef.current = {
+      fromDate,
+      toDate,
+      selectedKho,
+      selectedLoaiXe,
+    };
+    loadAll(false);
+  }
 
   async function loadAll(isFirst = false) {
+    const requestId = ++requestIdRef.current;
     if (!hasLoadedRef.current) setLoading(true);
     else setRefreshing(true);
 
-    const khoQuery = selectedKho.length ? selectedKho.join("|") : undefined;
-    const loaiXeQuery = selectedLoaiXe.length
-      ? selectedLoaiXe.join("|")
+    const query = queryRef.current;
+    const khoQuery = query.selectedKho.length
+      ? query.selectedKho.join("|")
+      : undefined;
+    const loaiXeQuery = query.selectedLoaiXe.length
+      ? query.selectedLoaiXe.join("|")
       : undefined;
 
     try {
       const statsRes = await getDashboardStats(
-        fromDate,
-        toDate,
+        query.fromDate,
+        query.toDate,
         khoQuery,
         loaiXeQuery
       );
+      if (requestId !== requestIdRef.current) return;
       setStats(statsRes.data.data);
       setLoadError("");
       setLoading(false);
 
       try {
         const alertsRes = await getAlerts(
-          fromDate,
-          toDate,
+          query.fromDate,
+          query.toDate,
           khoQuery,
           loaiXeQuery
         );
+        if (requestId !== requestIdRef.current) return;
         setAlerts(alertsRes.data.data || { counts: {}, items: [] });
       } catch (alertErr) {
         console.error(alertErr);
@@ -273,6 +297,7 @@ export default function Dashboard() {
       setRefreshedAt(new Date());
       hasLoadedRef.current = true;
     } catch (err) {
+      if (requestId !== requestIdRef.current) return;
       console.error(err);
       const timedOut = err.code === "ECONNABORTED";
       setLoadError(
@@ -282,8 +307,10 @@ export default function Dashboard() {
             : "Không tải được số liệu Dashboard.")
       );
     } finally {
-      setLoading(false);
-      setRefreshing(false);
+      if (requestId === requestIdRef.current) {
+        setLoading(false);
+        setRefreshing(false);
+      }
     }
   }
 
@@ -496,11 +523,16 @@ export default function Dashboard() {
         </Stack>
 
         <Stack
+          component="form"
           direction="row"
           spacing={1.5}
           flexWrap="wrap"
           useFlexGap
           alignItems="center"
+          onSubmit={(e) => {
+            e.preventDefault();
+            applyFiltersAndLoad();
+          }}
           sx={{
             mt: 2,
             // Ô lọc nền trắng nằm trên banner tối: giữ chữ tối ở cả 2 chế độ
@@ -614,6 +646,23 @@ export default function Dashboard() {
               ))}
             </Select>
           </FormControl>
+          <Button
+            type="submit"
+            variant="contained"
+            size="small"
+            startIcon={<SearchIcon />}
+            disabled={loading || refreshing}
+            sx={{
+              height: 40,
+              px: 2,
+              bgcolor: brand.teal,
+              color: "#fff",
+              boxShadow: "none",
+              "&:hover": { bgcolor: brand.tealDark, boxShadow: "none" },
+            }}
+          >
+            {loading || refreshing ? "ĐANG TẢI..." : "XEM"}
+          </Button>
         </Stack>
         {(selectedKho.length > 0 || selectedLoaiXe.length > 0) && (
           <Stack direction="row" spacing={0.75} flexWrap="wrap" useFlexGap mt={1.25}>
