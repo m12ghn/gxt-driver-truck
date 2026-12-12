@@ -178,15 +178,17 @@ exports.reviewLeaveRequest = async (req, res) => {
       });
     }
 
-    if (item.trangThai !== "Chờ duyệt") {
-      return res.status(400).json({
-        success: false,
-        message: "Yêu cầu này đã được xử lý.",
-      });
-    }
-
     const approve = req.body.duyet === true || req.body.trangThai === "Đã duyệt";
     const lyDoAdmin = String(req.body.lyDoAdmin || "").trim();
+    const nextStatus = approve ? "Đã duyệt" : "Không duyệt";
+
+    // Cho phép đổi quyết định (Đã duyệt <-> Không duyệt), chỉ chặn khi không đổi gì.
+    if (item.trangThai === nextStatus) {
+      return res.status(400).json({
+        success: false,
+        message: `Yêu cầu này đang ở trạng thái "${nextStatus}".`,
+      });
+    }
 
     if (!approve && !lyDoAdmin) {
       return res.status(400).json({
@@ -195,7 +197,29 @@ exports.reviewLeaveRequest = async (req, res) => {
       });
     }
 
-    item.trangThai = approve ? "Đã duyệt" : "Không duyệt";
+    if (approve) {
+      // Tài đã có yêu cầu khác cho cùng ngày đang chờ/đã duyệt -> không duyệt trùng.
+      const other = await LeaveRequest.findOne({
+        where: {
+          id: { [Op.ne]: item.id },
+          driverId: item.driverId,
+          ngay: assignmentDateText(item.ngay),
+          trangThai: { [Op.in]: ["Chờ duyệt", "Đã duyệt"] },
+        },
+      });
+      if (other) {
+        return res.status(400).json({
+          success: false,
+          message:
+            other.trangThai === "Đã duyệt"
+              ? "Tài xế đã có yêu cầu khác được duyệt cho ngày này."
+              : "Tài xế đã gửi yêu cầu khác cho ngày này, đang chờ duyệt. Hãy duyệt yêu cầu đó.",
+        });
+      }
+    }
+
+    const changed = item.trangThai !== "Chờ duyệt";
+    item.trangThai = nextStatus;
     item.lyDoAdmin = lyDoAdmin || (approve ? "Đồng ý nghỉ phép." : "");
     item.reviewedBy = req.identity?.msnv || req.user?.msnv || "";
     item.reviewedAt = new Date();
@@ -204,7 +228,11 @@ exports.reviewLeaveRequest = async (req, res) => {
     res.json({
       success: true,
       data: item,
-      message: approve ? "Đã duyệt nghỉ phép." : "Đã từ chối nghỉ phép.",
+      message: changed
+        ? `Đã đổi quyết định thành "${nextStatus}".`
+        : approve
+          ? "Đã duyệt nghỉ phép."
+          : "Đã từ chối nghỉ phép.",
     });
   } catch (err) {
     res.status(500).json({ success: false, message: err.message });

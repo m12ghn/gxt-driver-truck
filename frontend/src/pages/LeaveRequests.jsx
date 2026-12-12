@@ -230,10 +230,31 @@ export default function LeaveRequests() {
                           </Button>
                         </Stack>
                       ) : (
-                        <Typography variant="caption" color="text.secondary">
-                          {item.reviewedBy ? `${item.reviewedBy} · ` : ""}
-                          {formatDateTime(item.reviewedAt)}
-                        </Typography>
+                        <Stack alignItems="center" gap={0.5}>
+                          <Typography variant="caption" color="text.secondary">
+                            {item.reviewedBy ? `${item.reviewedBy} · ` : ""}
+                            {formatDateTime(item.reviewedAt)}
+                          </Typography>
+                          {item.trangThai === "Đã duyệt" ? (
+                            <Button
+                              size="small"
+                              variant="outlined"
+                              color="error"
+                              onClick={() => openReview(item, false)}
+                            >
+                              Hủy duyệt
+                            </Button>
+                          ) : (
+                            <Button
+                              size="small"
+                              variant="outlined"
+                              color="success"
+                              onClick={() => openReview(item, true)}
+                            >
+                              Duyệt lại
+                            </Button>
+                          )}
+                        </Stack>
                       )}
                     </TableCell>
                   </TableRow>
@@ -246,13 +267,27 @@ export default function LeaveRequests() {
 
       <Dialog open={Boolean(review)} onClose={() => !saving && setReview(null)} fullWidth maxWidth="xs">
         <DialogTitle>
-          {review?.duyet ? "Duyệt nghỉ phép" : "Không duyệt nghỉ phép"}
+          {review?.item?.trangThai && review.item.trangThai !== "Chờ duyệt"
+            ? review?.duyet
+              ? "Đổi quyết định: Duyệt nghỉ phép"
+              : "Đổi quyết định: Hủy duyệt nghỉ phép"
+            : review?.duyet
+              ? "Duyệt nghỉ phép"
+              : "Không duyệt nghỉ phép"}
         </DialogTitle>
         <DialogContent>
           <Typography sx={{ mb: 2 }}>
             {review?.item?.Driver?.hoTen} ({review?.item?.Driver?.msnv}) – ngày{" "}
             <b>{formatDay(review?.item?.ngay)}</b>
           </Typography>
+
+          {review?.item?.trangThai && review.item.trangThai !== "Chờ duyệt" && (
+            <Alert severity="info" sx={{ mb: 2 }}>
+              Hiện đang là "{review.item.trangThai}". Lưu xong, tài xế sẽ thấy quyết
+              định mới trong app.
+              {!review.duyet && " Tài xế có thể được xếp lịch lại ngày này."}
+            </Alert>
+          )}
 
           {review?.duyet && review?.item?.phanCong && (
             <Alert severity="warning" sx={{ mb: 2 }}>
@@ -261,7 +296,13 @@ export default function LeaveRequests() {
           )}
 
           <TextField
-            label={review?.duyet ? "Ghi chú (không bắt buộc)" : "Lý do không duyệt"}
+            label={
+              review?.duyet
+                ? "Ghi chú (không bắt buộc)"
+                : review?.item?.trangThai === "Đã duyệt"
+                  ? "Lý do hủy duyệt"
+                  : "Lý do không duyệt"
+            }
             fullWidth
             multiline
             minRows={2}
@@ -286,7 +327,13 @@ export default function LeaveRequests() {
             onClick={submitReview}
             disabled={saving}
           >
-            {saving ? "Đang lưu..." : review?.duyet ? "Duyệt" : "Không duyệt"}
+            {saving
+              ? "Đang lưu..."
+              : review?.duyet
+                ? "Duyệt"
+                : review?.item?.trangThai === "Đã duyệt"
+                  ? "Hủy duyệt"
+                  : "Không duyệt"}
           </Button>
         </DialogActions>
       </Dialog>
