@@ -1,0 +1,278 @@
+import { useEffect, useState } from "react";
+import {
+  Box,
+  Typography,
+  Paper,
+  Table,
+  TableHead,
+  TableBody,
+  TableRow,
+  TableCell,
+  TableContainer,
+  CircularProgress,
+  Button,
+  Stack,
+  TextField,
+  MenuItem,
+  Chip,
+  Dialog,
+  DialogTitle,
+  DialogContent,
+  DialogActions,
+  Alert,
+} from "@mui/material";
+
+import { getLeaveRequests, reviewLeaveRequest } from "../api/leaveRequestApi";
+
+const STATUS_COLOR = {
+  "Chờ duyệt": "warning",
+  "Đã duyệt": "success",
+  "Không duyệt": "error",
+};
+
+function formatDay(iso) {
+  const [y, m, d] = String(iso || "").slice(0, 10).split("-");
+  return d ? `${d}/${m}/${y}` : iso || "--";
+}
+
+function formatDateTime(value) {
+  if (!value) return "--";
+  return new Date(value).toLocaleString("vi-VN", {
+    hour: "2-digit",
+    minute: "2-digit",
+    day: "2-digit",
+    month: "2-digit",
+    year: "numeric",
+  });
+}
+
+export default function LeaveRequests() {
+  const [items, setItems] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [statusFilter, setStatusFilter] = useState("Chờ duyệt");
+  const [review, setReview] = useState(null); // { item, duyet }
+  const [lyDoAdmin, setLyDoAdmin] = useState("");
+  const [saving, setSaving] = useState(false);
+  const [dialogError, setDialogError] = useState("");
+
+  useEffect(() => {
+    load(statusFilter);
+  }, [statusFilter]);
+
+  async function load(filter = statusFilter) {
+    setLoading(true);
+    try {
+      const res = await getLeaveRequests(filter);
+      setItems(res.data.data || []);
+    } catch (err) {
+      console.error(err);
+      alert(err.response?.data?.message || "Không tải được yêu cầu nghỉ phép.");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  function openReview(item, duyet) {
+    setReview({ item, duyet });
+    setLyDoAdmin("");
+    setDialogError("");
+  }
+
+  async function submitReview() {
+    if (!review) return;
+    if (!review.duyet && !lyDoAdmin.trim()) {
+      setDialogError("Nhập lý do không duyệt để tài xế biết.");
+      return;
+    }
+
+    setSaving(true);
+    setDialogError("");
+    try {
+      await reviewLeaveRequest(review.item.id, review.duyet, lyDoAdmin.trim());
+      setReview(null);
+      load();
+    } catch (err) {
+      setDialogError(err.response?.data?.message || "Lưu không thành công.");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <Box sx={{ height: "100%", minHeight: 0, display: "flex", flexDirection: "column" }}>
+      <Stack
+        direction="row"
+        justifyContent="space-between"
+        alignItems="center"
+        mb={2}
+        flexWrap="wrap"
+        gap={1.5}
+        sx={{ flexShrink: 0 }}
+      >
+        <Typography variant="h5" fontWeight={700}>
+          Nghỉ phép tài xế
+        </Typography>
+
+        <Stack direction="row" gap={1.5} alignItems="center">
+          <TextField
+            select
+            size="small"
+            label="Trạng thái"
+            value={statusFilter}
+            onChange={(e) => setStatusFilter(e.target.value)}
+            sx={{ minWidth: 180 }}
+          >
+            <MenuItem value="">Tất cả</MenuItem>
+            <MenuItem value="Chờ duyệt">Chờ duyệt</MenuItem>
+            <MenuItem value="Đã duyệt">Đã duyệt</MenuItem>
+            <MenuItem value="Không duyệt">Không duyệt</MenuItem>
+          </TextField>
+
+          <Button variant="outlined" onClick={() => load()}>
+            Tải lại
+          </Button>
+        </Stack>
+      </Stack>
+
+      <Paper sx={{ flex: 1, minHeight: 0, display: "flex", flexDirection: "column" }}>
+        <TableContainer sx={{ flex: 1, minHeight: 0, overflow: "auto" }}>
+          <Table stickyHeader size="small" sx={{ minWidth: 1000 }}>
+            <TableHead>
+              <TableRow>
+                <TableCell>Ngày nghỉ</TableCell>
+                <TableCell>MSNV</TableCell>
+                <TableCell>Họ tên</TableCell>
+                <TableCell>SĐT</TableCell>
+                <TableCell>Kho</TableCell>
+                <TableCell>Lý do xin</TableCell>
+                <TableCell>Gửi lúc</TableCell>
+                <TableCell>Trạng thái</TableCell>
+                <TableCell>Phản hồi admin</TableCell>
+                <TableCell align="center">Thao tác</TableCell>
+              </TableRow>
+            </TableHead>
+
+            <TableBody>
+              {loading ? (
+                <TableRow>
+                  <TableCell colSpan={10} align="center" sx={{ py: 6 }}>
+                    <CircularProgress size={28} />
+                  </TableCell>
+                </TableRow>
+              ) : items.length === 0 ? (
+                <TableRow>
+                  <TableCell colSpan={10} align="center" sx={{ py: 4 }}>
+                    Không có yêu cầu nghỉ phép.
+                  </TableCell>
+                </TableRow>
+              ) : (
+                items.map((item) => (
+                  <TableRow key={item.id} hover>
+                    <TableCell sx={{ whiteSpace: "nowrap", fontWeight: 600 }}>
+                      {formatDay(item.ngay)}
+                      {item.phanCong && (
+                        <Typography variant="caption" color="warning.dark" component="div">
+                          Đã có phân công ngày này
+                        </Typography>
+                      )}
+                    </TableCell>
+                    <TableCell>{item.Driver?.msnv || "--"}</TableCell>
+                    <TableCell sx={{ whiteSpace: "nowrap" }}>{item.Driver?.hoTen || "--"}</TableCell>
+                    <TableCell>{item.Driver?.soDienThoai || "--"}</TableCell>
+                    <TableCell sx={{ whiteSpace: "nowrap" }}>{item.Driver?.kho || "--"}</TableCell>
+                    <TableCell sx={{ maxWidth: 240 }}>{item.lyDoXin || "--"}</TableCell>
+                    <TableCell sx={{ whiteSpace: "nowrap" }}>{formatDateTime(item.createdAt)}</TableCell>
+                    <TableCell>
+                      <Chip
+                        size="small"
+                        color={STATUS_COLOR[item.trangThai] || "default"}
+                        label={item.trangThai}
+                      />
+                    </TableCell>
+                    <TableCell sx={{ maxWidth: 240 }}>
+                      {item.trangThai === "Chờ duyệt" ? "--" : item.lyDoAdmin || "--"}
+                    </TableCell>
+                    <TableCell align="center" sx={{ whiteSpace: "nowrap" }}>
+                      {item.trangThai === "Chờ duyệt" ? (
+                        <Stack direction="row" gap={1} justifyContent="center">
+                          <Button
+                            size="small"
+                            variant="contained"
+                            color="success"
+                            onClick={() => openReview(item, true)}
+                          >
+                            Duyệt
+                          </Button>
+                          <Button
+                            size="small"
+                            variant="outlined"
+                            color="error"
+                            onClick={() => openReview(item, false)}
+                          >
+                            Không duyệt
+                          </Button>
+                        </Stack>
+                      ) : (
+                        <Typography variant="caption" color="text.secondary">
+                          {item.reviewedBy ? `${item.reviewedBy} · ` : ""}
+                          {formatDateTime(item.reviewedAt)}
+                        </Typography>
+                      )}
+                    </TableCell>
+                  </TableRow>
+                ))
+              )}
+            </TableBody>
+          </Table>
+        </TableContainer>
+      </Paper>
+
+      <Dialog open={Boolean(review)} onClose={() => !saving && setReview(null)} fullWidth maxWidth="xs">
+        <DialogTitle>
+          {review?.duyet ? "Duyệt nghỉ phép" : "Không duyệt nghỉ phép"}
+        </DialogTitle>
+        <DialogContent>
+          <Typography sx={{ mb: 2 }}>
+            {review?.item?.Driver?.hoTen} ({review?.item?.Driver?.msnv}) – ngày{" "}
+            <b>{formatDay(review?.item?.ngay)}</b>
+          </Typography>
+
+          {review?.duyet && review?.item?.phanCong && (
+            <Alert severity="warning" sx={{ mb: 2 }}>
+              Tài xế đã có phân công ngày này. Duyệt nghỉ xong nhớ đổi tài xế cho chuyến đó.
+            </Alert>
+          )}
+
+          <TextField
+            label={review?.duyet ? "Ghi chú (không bắt buộc)" : "Lý do không duyệt"}
+            fullWidth
+            multiline
+            minRows={2}
+            value={lyDoAdmin}
+            onChange={(e) => setLyDoAdmin(e.target.value)}
+            autoFocus
+          />
+
+          {dialogError && (
+            <Alert severity="error" sx={{ mt: 2 }}>
+              {dialogError}
+            </Alert>
+          )}
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setReview(null)} disabled={saving}>
+            Hủy
+          </Button>
+          <Button
+            variant="contained"
+            color={review?.duyet ? "success" : "error"}
+            onClick={submitReview}
+            disabled={saving}
+          >
+            {saving ? "Đang lưu..." : review?.duyet ? "Duyệt" : "Không duyệt"}
+          </Button>
+        </DialogActions>
+      </Dialog>
+    </Box>
+  );
+}

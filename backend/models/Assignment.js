@@ -227,6 +227,22 @@ const Assignment = sequelize.define("Assignment", {
     allowNull: true,
   },
 
+  lichXacNhan: {
+    type: DataTypes.BOOLEAN,
+    allowNull: false,
+    defaultValue: true,
+  },
+
+  lichXacNhanAt: {
+    type: DataTypes.DATE,
+    allowNull: true,
+  },
+
+  cots: {
+    type: DataTypes.JSONB,
+    allowNull: true,
+  },
+
   soNvpTtt: {
     type: DataTypes.INTEGER,
     allowNull: true,

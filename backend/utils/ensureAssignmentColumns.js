@@ -75,6 +75,31 @@ async function ensureAssignmentColumns() {
     console.log("✅ Added column Assignments.odoCheckOutAi");
   }
 
+  if (!table.lichXacNhan) {
+    await qi.addColumn("Assignments", "lichXacNhan", {
+      type: DataTypes.BOOLEAN,
+      allowNull: false,
+      defaultValue: true,
+    });
+    console.log("✅ Added column Assignments.lichXacNhan");
+  }
+
+  if (!table.lichXacNhanAt) {
+    await qi.addColumn("Assignments", "lichXacNhanAt", {
+      type: DataTypes.DATE,
+      allowNull: true,
+    });
+    console.log("✅ Added column Assignments.lichXacNhanAt");
+  }
+
+  if (!table.cots) {
+    await qi.addColumn("Assignments", "cots", {
+      type: DataTypes.JSONB,
+      allowNull: true,
+    });
+    console.log("✅ Added column Assignments.cots");
+  }
+
   if (!table.duAn) {
     await qi.addColumn("Assignments", "duAn", {
       type: DataTypes.STRING,

@@ -5,6 +5,8 @@ import Home from "./pages/Home";
 import History from "./pages/History";
 import CheckInOutWizard from "./pages/CheckInOutWizard";
 import IncidentReport from "./pages/IncidentReport";
+import Schedule from "./pages/Schedule";
+import Leave from "./pages/Leave";
 import ProtectedRoute from "./components/ProtectedRoute";
 
 function App() {
@@ -27,6 +29,24 @@ function App() {
           element={
             <ProtectedRoute>
               <History />
+            </ProtectedRoute>
+          }
+        />
+
+        <Route
+          path="/schedule"
+          element={
+            <ProtectedRoute>
+              <Schedule />
+            </ProtectedRoute>
+          }
+        />
+
+        <Route
+          path="/leave"
+          element={
+            <ProtectedRoute>
+              <Leave />
             </ProtectedRoute>
           }
         />

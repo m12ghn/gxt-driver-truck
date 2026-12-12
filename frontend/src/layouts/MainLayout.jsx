@@ -34,11 +34,13 @@ import PeopleIcon from "@mui/icons-material/People";
 import ManageAccountsIcon from "@mui/icons-material/ManageAccounts";
 import MapIcon from "@mui/icons-material/Map";
 import WarehouseIcon from "@mui/icons-material/Warehouse";
+import EventBusyIcon from "@mui/icons-material/EventBusy";
 import LightModeIcon from "@mui/icons-material/LightMode";
 import DarkModeIcon from "@mui/icons-material/DarkMode";
 
 import GhnLogo from "../components/GhnLogo";
 import { getAlerts } from "../api/statsApi";
+import { getLeaveRequests } from "../api/leaveRequestApi";
 import { brand } from "../theme/brand";
 import { useColorMode } from "../theme/ColorModeContext";
 import { canOpenGxt, canOpenHcm, isLocationScoped } from "../utils/userScope";
@@ -57,6 +59,8 @@ export default function MainLayout() {
     total: 0,
     choXacNhan: 0,
   });
+  const [pendingLeaves, setPendingLeaves] = useState(0);
+  const canReviewLeave = ["SUPER_ADMIN", "ADMIN"].includes(user?.quyen);
 
   useEffect(() => {
     let cancelled = false;
@@ -76,6 +80,15 @@ export default function MainLayout() {
       } catch (err) {
         console.error(err);
       }
+
+      if (canReviewLeave) {
+        try {
+          const leaves = await getLeaveRequests("Chờ duyệt");
+          if (!cancelled) setPendingLeaves((leaves.data?.data || []).length);
+        } catch (err) {
+          console.error(err);
+        }
+      }
     }
 
     const start = setTimeout(loadAlerts, 1500);
@@ -86,6 +99,7 @@ export default function MainLayout() {
       clearTimeout(start);
       clearInterval(timer);
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   function handleLogout() {
@@ -140,6 +154,13 @@ export default function MainLayout() {
       icon: <AssignmentIcon />,
       path: "/assignments-hcm",
       roles: ["SUPER_ADMIN", "ADMIN", "WAREHOUSE"],
+    },
+    {
+      text: "Nghỉ phép tài xế",
+      icon: <EventBusyIcon />,
+      path: "/leave-requests",
+      roles: ["SUPER_ADMIN", "ADMIN"],
+      badge: pendingLeaves,
     },
     {
       text: "Check In",

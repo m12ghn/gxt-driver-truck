@@ -35,6 +35,13 @@ router.get(
 );
 
 // ==============================
+// Driver Portal - Lịch chạy & xác nhận lịch
+// ==============================
+router.get("/schedule/:msnv", driverSelfOnly, driverPortalController.getSchedule);
+
+router.put("/:id/confirm-lich", driverPortalController.confirmLich);
+
+// ==============================
 // Driver Portal - Tự Check In
 // (bắt buộc 6 ảnh real-time + đúng bán kính GPS kho)
 // ==============================

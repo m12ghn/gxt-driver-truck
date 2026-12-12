@@ -3,6 +3,8 @@ import { Paper, BottomNavigation, BottomNavigationAction } from "@mui/material";
 
 import HomeIcon from "@mui/icons-material/Home";
 import HistoryIcon from "@mui/icons-material/History";
+import EventNoteIcon from "@mui/icons-material/EventNote";
+import BeachAccessIcon from "@mui/icons-material/BeachAccess";
 
 const TEAL = "#0F9B94";
 
@@ -10,7 +12,9 @@ export default function BottomNav() {
   const navigate = useNavigate();
   const location = useLocation();
 
-  const value = location.pathname === "/history" ? "/history" : "/";
+  const value = ["/history", "/schedule", "/leave"].includes(location.pathname)
+    ? location.pathname
+    : "/";
 
   return (
     <Paper
@@ -38,6 +42,18 @@ export default function BottomNav() {
           label="Trang chủ"
           value="/"
           icon={<HomeIcon />}
+        />
+
+        <BottomNavigationAction
+          label="Lịch"
+          value="/schedule"
+          icon={<EventNoteIcon />}
+        />
+
+        <BottomNavigationAction
+          label="Nghỉ phép"
+          value="/leave"
+          icon={<BeachAccessIcon />}
         />
 
         <BottomNavigationAction

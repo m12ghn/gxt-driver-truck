@@ -17,6 +17,13 @@ const {
   markOverdueAssignments,
   findUnfinishedAssignment,
 } = require("../utils/assignmentHelpers");
+const {
+  normalizeCots,
+  ktcCots,
+  isLichConfirmed,
+  isTripInProgress,
+} = require("../utils/scheduleHelpers");
+const { hasApprovedLeave } = require("./leaveRequestController");
 
 const {
   applyWarehouseScope,
@@ -112,13 +119,13 @@ exports.getTodayAssignment = async (req, res) => {
 
     const dateOf = (item) => assignmentDateText(item.ngay);
     const utcToday = new Date().toISOString().split("T")[0];
+    const canOperate = (item) =>
+      item && (isTripInProgress(item) || isLichConfirmed(item));
 
     let assignment =
-      rows.find((item) => dateOf(item) === today) ||
-      rows.find((item) => dateOf(item) === utcToday) ||
-      rows.find((item) =>
-        ["Đã Check In", "Chưa hoàn thành"].includes(item.trangThai)
-      ) ||
+      rows.find((item) => dateOf(item) === today && canOperate(item)) ||
+      rows.find((item) => dateOf(item) === utcToday && canOperate(item)) ||
+      rows.find((item) => isTripInProgress(item)) ||
       null;
 
     if (!assignment) {
@@ -140,14 +147,19 @@ exports.getTodayAssignment = async (req, res) => {
     }
 
     if (!assignment) {
+      const todayRow = rows.find((item) => dateOf(item) === today);
       return res.status(404).json({
         success: false,
-        message: "Hôm nay chưa có phân công.",
+        message: todayRow
+          ? "Chưa xác nhận lịch cho hôm nay. Vào mục Lịch để xác nhận."
+          : "Hôm nay chưa có phân công.",
       });
     }
 
     const data = await withReadablePhotos(assignment);
     await attachLocationToAssignment(data, assignment);
+    data.cots = normalizeCots(data.cots);
+    data.ktcCots = ktcCots(data.cots);
 
     res.json({
       success: true,
@@ -401,18 +413,51 @@ exports.downloadTemplate = (req, res) => {
           MSNV: "123456",
         },
       ]
-    : [
-        {
-          Ngày: "04/12/2026",
-          Ca: "Ca 1",
-          "ID kho": "2039004",
-          Kho: "Kho Giao Hàng Nhanh - Tân Bình",
-          "Biển số": "50F-12345",
-          MSNV: "123456",
-        },
-      ];
+    : null;
 
-  const worksheet = XLSX.utils.json_to_sheet(rows);
+  // GXT: đúng dạng bảng kế hoạch (COT 1 = chuyến GXT, COT 2..5 = cột KTC
+  // chạy tiếp). Cột COT nào không dùng thì để trống.
+  const gxtHeader = [
+    "Ngày",
+    "KHO",
+    "COT 1", "TIME IN", "TIME OUT",
+    "COT 2", "TIME IN", "TIME OUT",
+    "COT 3", "TIME IN", "TIME OUT",
+    "COT 4", "TIME IN", "TIME OUT",
+    "COT 5", "TIME IN", "TIME OUT",
+    "Biển số xe",
+    "Loại Xe",
+    "Tài xế (MSNV Họ tên)",
+  ];
+  const gxtRows = [
+    [
+      "10/12/2026", "Tân Bình",
+      "GXT_TB_01", "07:30", "18:30",
+      "", "", "",
+      "SG_LAYC_062_1", "18:00", "20:00",
+      "SG_LAY20_022", "20:00", "23:00",
+      "", "", "",
+      "50H-94453", "VAN", "3195987 Nguyễn Văn A",
+    ],
+    [
+      "10/12/2026", "Tân Tạo",
+      "GXT_TT_01", "07:30", "18:30",
+      "", "", "",
+      "SG_LAYC_054", "18:00", "20:00",
+      "", "", "",
+      "", "", "",
+      "50E-18532", "VAN", "3180640 Trần Văn B",
+    ],
+  ];
+
+  const worksheet = rows
+    ? XLSX.utils.json_to_sheet(rows)
+    : XLSX.utils.aoa_to_sheet([gxtHeader, ...gxtRows]);
+  if (!rows) {
+    worksheet["!cols"] = gxtHeader.map((name) => ({
+      wch: name.startsWith("COT") ? 16 : name.startsWith("TIME") ? 9 : 14,
+    }));
+  }
   const workbook = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(workbook, worksheet, "PhanCong");
 
@@ -451,6 +496,7 @@ exports.createAssignment = async (req, res) => {
       vehicleId,
       driverId,
       duAn: duAnRaw,
+      cots,
     } = req.body;
 
     ngay = parseNgay(ngay);
@@ -525,6 +571,16 @@ exports.createAssignment = async (req, res) => {
       });
     }
 
+    if (await hasApprovedLeave(driverId, ngay)) {
+      return res.status(400).json({
+        success: false,
+        message: "Tài xế đã được duyệt nghỉ phép ngày này.",
+      });
+    }
+
+    const cotList = normalizeCots(cots);
+
+    // GXT: tài xế phải vào mục Lịch bấm xác nhận thì mới thao tác chuyến.
     const assignment = await Assignment.create({
       ngay,
       ca,
@@ -533,6 +589,8 @@ exports.createAssignment = async (req, res) => {
       vehicleId,
       driverId,
       trangThai: "Chưa thực hiện",
+      cots: cotList.length ? cotList : null,
+      lichXacNhan: isVungHcm(duAn),
     });
 
     res.status(201).json({

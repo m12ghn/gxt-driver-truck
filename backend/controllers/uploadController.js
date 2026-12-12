@@ -22,6 +22,15 @@ const { normalizeKhoName, SHORT_TO_OFFICIAL } = require("../utils/ensureWarehous
 const { ensureWarehouseColumns } = require("../utils/ensureWarehouseColumns");
 const { assertWarehouseAccess } = require("../utils/scopeHelpers");
 const { parseDuAn, isVungHcm } = require("../constants/projects");
+const LeaveRequest = require("../models/LeaveRequest");
+const { ensureLeaveRequestsTable } = require("../utils/ensureLeaveRequestsTable");
+const {
+  normalizeHeader,
+  parseCotsFromAoaRow,
+  sameCots,
+  caFromCots,
+} = require("../utils/scheduleHelpers");
+const { normalizeCa } = require("../utils/shiftHelpers");
 
 function cell(row, ...names) {
   const keys = Object.keys(row || {});
@@ -43,6 +52,53 @@ function cell(row, ...names) {
   }
 
   return "";
+}
+
+// Đọc sheet đầu tiên. Trả về rows (object theo tiêu đề, tiêu đề trùng như
+// "TIME IN" được đánh số TIME IN_1, TIME IN_2 giống sheet_to_json) và
+// cotsByRow (các cột COT 1..5 kèm giờ, đọc theo vị trí cột).
+function readPlanSheet(buffer) {
+  const opts = { header: 1, raw: true, defval: "", blankrows: false };
+  const wbDates = XLSX.read(buffer, { type: "buffer", cellDates: true });
+  const wbNums = XLSX.read(buffer, { type: "buffer", cellDates: false });
+  const aoa = XLSX.utils.sheet_to_json(wbDates.Sheets[wbDates.SheetNames[0]], opts);
+  const aoaNum = XLSX.utils.sheet_to_json(wbNums.Sheets[wbNums.SheetNames[0]], opts);
+
+  const header = (aoa[0] || []).map((item) => String(item ?? "").trim());
+  const seen = new Map();
+  const keys = header.map((name) => {
+    const count = seen.get(name) || 0;
+    seen.set(name, count + 1);
+    return count ? `${name}_${count}` : name;
+  });
+
+  const rows = [];
+  const cotsByRow = [];
+  for (let r = 1; r < aoa.length; r += 1) {
+    const values = aoa[r] || [];
+    const row = {};
+    keys.forEach((key, j) => {
+      if (key) row[key] = values[j] ?? "";
+    });
+    rows.push(row);
+    cotsByRow.push(parseCotsFromAoaRow(header, values, aoaNum[r] || values));
+  }
+
+  return { rows, cotsByRow };
+}
+
+// Cột tài xế: "MSNV" hoặc cột thông tin tài xế dạng "3195987 Trần Anh Tú".
+function driverMsnvOfRow(row) {
+  const direct = cell(row, "MSNV", "Msnv");
+  if (String(direct).trim()) return direct;
+
+  const key = Object.keys(row || {}).find((name) => {
+    const h = normalizeHeader(name);
+    return h.includes("msnv") || h.includes("tai xe") || h.startsWith("thong tin");
+  });
+  const text = String(key ? row[key] : "").trim();
+  const digits = text.match(/\d{4,}/);
+  return digits ? digits[0] : text;
 }
 
 function normalizeLocationKey(value) {
@@ -139,6 +195,25 @@ function resolveImportLocation(raw, { hcm, byId, byName, locations }) {
   const fuzzy = uniqueFuzzyLocation(text, expected, locations);
   if (fuzzy) return { ten: fuzzy.ten };
 
+  // Bỏ dấu khi so (bảng kế hoạch hay gõ "Tân Binh" thay vì "Tân Bình").
+  const plain = normalizeHeader(text);
+  const plainHits = new Set();
+  for (const [name, loc] of byName) {
+    if (loc && !loc.ambiguous && normalizeHeader(name) === plain) plainHits.add(loc);
+  }
+  if (plainHits.size === 1) {
+    const hit = pick([...plainHits][0]);
+    if (hit) return hit;
+  }
+  if (plain.length >= 4) {
+    const loose = locations.filter(
+      (loc) =>
+        locationKind(loc) === expected &&
+        normalizeHeader(loc.ten).includes(plain)
+    );
+    if (loose.length === 1) return { ten: loose[0].ten };
+  }
+
   return { error: "notfound", text };
 }
 
@@ -154,17 +229,7 @@ exports.importExcel = async (req, res) => {
       });
     }
 
-    const workbook = XLSX.read(req.file.buffer, {
-      type: "buffer",
-      cellDates: true,
-    });
-
-    const sheet = workbook.Sheets[workbook.SheetNames[0]];
-
-    const rows = XLSX.utils.sheet_to_json(sheet, {
-      raw: true,
-      defval: "",
-    });
+    const { rows, cotsByRow } = readPlanSheet(req.file.buffer);
     const duAn = parseDuAn(req.body?.duAn);
     const hcm = isVungHcm(duAn);
     const locationLabel = hcm ? "bưu cục" : "kho";
@@ -207,15 +272,48 @@ exports.importExcel = async (req, res) => {
     const existing = dates.length
       ? await Assignment.findAll({
           where: { ngay: { [Op.in]: [...new Set(dates)] } },
-          attributes: ["ngay", "vehicleId", "driverId"],
+          attributes: [
+            "id",
+            "ngay",
+            "vehicleId",
+            "driverId",
+            "trangThai",
+            "cots",
+            "lichXacNhan",
+          ],
         })
       : [];
+
+    const existingByVehicle = new Map(
+      existing.map((item) => [
+        `${assignmentDateText(item.ngay)}|${item.vehicleId}`,
+        item,
+      ])
+    );
+
+    await ensureLeaveRequestsTable();
+    const approvedLeaves = dates.length
+      ? await LeaveRequest.findAll({
+          where: {
+            ngay: { [Op.in]: [...new Set(dates)] },
+            trangThai: "Đã duyệt",
+          },
+          attributes: ["ngay", "driverId"],
+        })
+      : [];
+    const onLeave = new Set(
+      approvedLeaves.map(
+        (item) => `${assignmentDateText(item.ngay)}|${item.driverId}`
+      )
+    );
+    const needsLichConfirm = !hcm;
 
     const takenVehicle = new Set(
       existing.map(
         (item) => `${assignmentDateText(item.ngay)}|${item.vehicleId}`
       )
     );
+    const seenInFile = new Set();
     const takenDriver = new Set(
       existing.map(
         (item) => `${assignmentDateText(item.ngay)}|${item.driverId}`
@@ -223,6 +321,7 @@ exports.importExcel = async (req, res) => {
     );
 
     let success = 0;
+    let updated = 0;
     let errors = [];
     const toCreate = [];
 
@@ -236,9 +335,13 @@ exports.importExcel = async (req, res) => {
         continue;
       }
 
-      const bienSo = String(cell(row, "Biển số", "Bien so") || "").trim();
-      const msnv = normalizeMsnv(cell(row, "MSNV", "Msnv"));
-      const ca = String(cell(row, "Ca") || "").trim();
+      const bienSo = String(
+        cell(row, "Biển số", "Bien so", "Biển số xe", "Bien so xe", "BSX") || ""
+      ).trim();
+      const msnv = normalizeMsnv(driverMsnvOfRow(row));
+      const cots = cotsByRow[i] || [];
+      const ca =
+        normalizeCa(cell(row, "Ca")) || caFromCots(cots) || "Ca 1";
       const khoRaw = cell(
         row,
         "ID bưu cục",
@@ -249,6 +352,11 @@ exports.importExcel = async (req, res) => {
         "Buu cuc",
         "Kho"
       );
+      if (!bienSo && !msnv && !String(khoRaw || "").trim()) {
+        // Dòng trống (chỉ còn ngày) -> bỏ qua, không báo lỗi
+        continue;
+      }
+
       const resolved = resolveImportLocation(khoRaw, {
         hcm,
         byId,
@@ -289,7 +397,7 @@ exports.importExcel = async (req, res) => {
 
       if (!vehicle) {
         errors.push(
-          `Dòng ${i + 2}: Không tìm thấy xe ${bienSo || row["Biển số"]}`
+          bienSo ? `Dòng ${i + 2}: Không tìm thấy xe ${bienSo}` : `Dòng ${i + 2}: Thiếu biển số xe.`
         );
         continue;
       }
@@ -328,7 +436,7 @@ exports.importExcel = async (req, res) => {
 
       if (!driver) {
         errors.push(
-          `Dòng ${i + 2}: Không tìm thấy tài xế ${msnv || row["MSNV"]}`
+          `Dòng ${i + 2}: Không tìm thấy tài xế ${msnv || "(trống)"}`
         );
         continue;
       }
@@ -337,16 +445,46 @@ exports.importExcel = async (req, res) => {
       const vehicleKey = `${dayKey}|${vehicle.id}`;
       const driverKey = `${dayKey}|${driver.id}`;
 
+      if (onLeave.has(driverKey)) {
+        errors.push(
+          `Dòng ${i + 2}: Tài xế ${msnv} đã được duyệt nghỉ phép ngày ${ngay}.`
+        );
+        continue;
+      }
+
+      // Import lại cùng ngày + xe + tài xế: cập nhật các cột (COT) nếu chuyến
+      // chưa bắt đầu. Lịch thay đổi thì tài xế phải xác nhận lại.
+      const old = existingByVehicle.get(vehicleKey);
+      if (old && old.driverId === driver.id && !seenInFile.has(vehicleKey)) {
+        seenInFile.add(vehicleKey);
+        if (old.trangThai !== "Chưa thực hiện") {
+          errors.push(
+            `Dòng ${i + 2}: Chuyến của xe ${bienSo} ngày ${ngay} đã bắt đầu, không cập nhật lịch.`
+          );
+          continue;
+        }
+        if (!sameCots(old.cots, cots)) {
+          const patch = { cots: cots.length ? cots : null, ca, kho };
+          if (needsLichConfirm) {
+            patch.lichXacNhan = false;
+            patch.lichXacNhanAt = null;
+          }
+          await old.update(patch);
+          updated++;
+        }
+        continue;
+      }
+
       if (takenVehicle.has(vehicleKey)) {
         errors.push(
-          `Dòng ${i + 2}: Xe ${row["Biển số"]} đã được phân công trong ngày này`
+          `Dòng ${i + 2}: Xe ${bienSo} đã được phân công trong ngày này`
         );
         continue;
       }
 
       if (takenDriver.has(driverKey)) {
         errors.push(
-          `Dòng ${i + 2}: Tài xế ${row["MSNV"]} đã được phân công trong ngày này`
+          `Dòng ${i + 2}: Tài xế ${msnv} đã được phân công trong ngày này`
         );
         continue;
       }
@@ -362,6 +500,8 @@ exports.importExcel = async (req, res) => {
         vehicleId: vehicle.id,
         driverId: driver.id,
         trangThai: "Chưa thực hiện",
+        cots: cots.length ? cots : null,
+        lichXacNhan: !needsLichConfirm,
       });
 
       success++;
@@ -374,6 +514,7 @@ exports.importExcel = async (req, res) => {
     res.json({
       success: true,
       imported: success,
+      updated,
       errors,
     });
 
@@ -467,4 +608,4 @@ exports.uploadDriverPhoto = async (req, res) => {
       message: err.message,
     });
   }
-};
+};

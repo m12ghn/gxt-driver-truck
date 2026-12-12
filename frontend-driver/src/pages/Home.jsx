@@ -18,6 +18,7 @@ import DirectionsIcon from "@mui/icons-material/Directions";
 
 import { getTodayAssignment } from "../api/assignmentApi";
 import BottomNav from "../components/BottomNav";
+import CotList from "../components/CotList";
 import {
   directionsLabel,
   mapsDirectionsUrl,
@@ -178,6 +179,14 @@ export default function Home() {
           <Typography color="text.secondary">
             {notFoundMessage}
           </Typography>
+
+          <Button
+            variant="outlined"
+            sx={{ mt: 2 }}
+            onClick={() => navigate("/schedule")}
+          >
+            Xem lịch
+          </Button>
         </Paper>
       )}
 
@@ -218,6 +227,18 @@ export default function Home() {
           <Typography>
             <b>Biển số xe:</b> {assignment.Vehicle?.bienSo}
           </Typography>
+
+          {assignment.cots?.some((item) => item.cot === 1) && (
+            <Typography>
+              <b>Chuyến GXT:</b>{" "}
+              {assignment.cots.find((item) => item.cot === 1).ma}
+            </Typography>
+          )}
+
+          <CotList
+            cots={assignment.ktcCots}
+            title="Các cột chạy tiếp sau GXT"
+          />
 
           {(assignment.duAn === "VUNG_HCM" || assignment.location?.isBuuCuc) &&
             (assignment.location?.amTen || assignment.location?.amSoDienThoai) && (

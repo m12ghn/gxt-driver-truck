@@ -10,7 +10,11 @@ const {
   markOverdueAssignments,
   findUnfinishedAssignment,
   findDriversByMsnv,
+  vietnamToday,
+  assignmentDateText,
 } = require("../utils/assignmentHelpers");
+const { normalizeCots, ktcCots } = require("../utils/scheduleHelpers");
+const { ensureAssignmentColumns } = require("../utils/ensureAssignmentColumns");
 
 const { PHOTO_FIELDS } = require("../middlewares/uploadDriverPhotos");
 const { uploadBufferToSupabase } = require("../utils/uploadToSupabase");
@@ -457,6 +461,120 @@ exports.getAssignmentHistory = async (req, res) => {
   } catch (err) {
     console.error(err);
 
+    res.status(500).json({
+      success: false,
+      message: publicErrorMessage(err),
+    });
+  }
+};
+
+// ==============================
+// DRIVER - Lịch chạy từ hôm nay trở đi (để xem và xác nhận lịch)
+// ==============================
+exports.getSchedule = async (req, res) => {
+  try {
+    await ensureAssignmentColumns();
+
+    const drivers = await findDriversByMsnv(req.params.msnv);
+    if (!drivers.length) {
+      return res.status(404).json({
+        success: false,
+        message: "Không tìm thấy tài xế.",
+      });
+    }
+
+    const today = vietnamToday();
+    const assignments = await Assignment.findAll({
+      where: {
+        driverId: { [Op.in]: drivers.map((item) => item.id) },
+        ngay: { [Op.gte]: today },
+      },
+      include: [{ model: Vehicle, attributes: ["id", "bienSo", "loaiXe"] }],
+      order: [
+        ["ngay", "ASC"],
+        ["id", "ASC"],
+      ],
+      limit: 60,
+    });
+
+    const data = assignments.map((item) => {
+      const cots = normalizeCots(item.cots);
+      return {
+        id: item.id,
+        ngay: assignmentDateText(item.ngay),
+        ca: item.ca,
+        kho: item.kho,
+        duAn: item.duAn,
+        trangThai: item.trangThai,
+        lichXacNhan: item.lichXacNhan !== false,
+        lichXacNhanAt: item.lichXacNhanAt,
+        Vehicle: item.Vehicle,
+        cots,
+        ktcCots: ktcCots(cots),
+      };
+    });
+
+    res.json({ success: true, today, data });
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({
+      success: false,
+      message: publicErrorMessage(err),
+    });
+  }
+};
+
+// ==============================
+// DRIVER - Xác nhận lịch của 1 phân công
+// Đã xác nhận thì tới ngày chạy mới thấy chuyến để Check In.
+// ==============================
+exports.confirmLich = async (req, res) => {
+  try {
+    await ensureAssignmentColumns();
+
+    const assignment = await Assignment.findOne({
+      where: { id: req.params.id },
+      include: [Driver],
+    });
+
+    if (!assignment) {
+      return res.status(404).json({
+        success: false,
+        message: "Không tìm thấy phân công.",
+      });
+    }
+
+    if (!assignmentBelongsTo(assignment, resolveDriverMsnv(req))) {
+      return res.status(403).json({
+        success: false,
+        message: "Phân công này không thuộc về tài xế đăng nhập.",
+      });
+    }
+
+    if (assignmentDateText(assignment.ngay) < vietnamToday()) {
+      return res.status(400).json({
+        success: false,
+        message: "Lịch này đã qua ngày, không xác nhận được.",
+      });
+    }
+
+    if (assignment.lichXacNhan !== true) {
+      assignment.lichXacNhan = true;
+      assignment.lichXacNhanAt = new Date();
+      await assignment.save();
+    }
+
+    res.json({
+      success: true,
+      message: "Đã xác nhận lịch.",
+      data: {
+        id: assignment.id,
+        lichXacNhan: true,
+        lichXacNhanAt: assignment.lichXacNhanAt,
+      },
+    });
+  } catch (err) {
+    console.error(err);
     res.status(500).json({
       success: false,
       message: publicErrorMessage(err),

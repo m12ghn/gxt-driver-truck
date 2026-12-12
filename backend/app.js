@@ -9,6 +9,7 @@ const { ensureWarehouses } = require("./utils/ensureWarehouses");
 const { ensureAssignmentColumns } = require("./utils/ensureAssignmentColumns");
 const { ensureUserKhoColumn } = require("./utils/ensureUserKhoColumn");
 const { ensureWarehouseColumns } = require("./utils/ensureWarehouseColumns");
+const { ensureLeaveRequestsTable } = require("./utils/ensureLeaveRequestsTable");
 
 // ==============================
 // Models
@@ -20,6 +21,7 @@ require("./models/Assignment");
 require("./models/CheckIn");
 require("./models/Warehouse");
 require("./models/IncidentReport");
+require("./models/LeaveRequest");
 
 // ==============================
 // Routes
@@ -32,6 +34,7 @@ const assignmentRoutes = require("./routes/assignmentRoutes");
 const uploadRoutes = require("./routes/uploadRoutes");
 const statsRoutes = require("./routes/statsRoutes");
 const warehouseRoutes = require("./routes/warehouseRoutes");
+const leaveRequestRoutes = require("./routes/leaveRequestRoutes");
 
 const app = express();
 
@@ -114,6 +117,7 @@ function kickWarmup() {
     .then(() => ensureAssignmentColumns())
     .then(() => ensureUserKhoColumn())
     .then(() => ensureWarehouseColumns())
+    .then(() => ensureLeaveRequestsTable())
     .catch((err) => {
       warmupStarted = false;
       console.error("⚠️  Warmup failed:", err.message);
@@ -158,6 +162,7 @@ app.use("/api/assignments", assignmentRoutes);
 app.use("/api/upload", uploadRoutes);
 app.use("/api/stats", statsRoutes);
 app.use("/api/warehouses", warehouseRoutes);
+app.use("/api/leave-requests", leaveRequestRoutes);
 
 // ==============================
 // HOME
