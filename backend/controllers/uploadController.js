@@ -483,7 +483,7 @@ exports.importExcel = async (req, res) => {
 
       if (onLeave.has(driverKey)) {
         errors.push(
-          `Dòng ${i + 2}: Tài xế ${msnv} đã được duyệt nghỉ phép ngày ${ngay}.`
+          `Dòng ${i + 2}: Tài xế ${msnv} đã được duyệt nghỉ phép ngày ${ngay.split("-").reverse().join("/")}. Không thể phân công.`
         );
         continue;
       }

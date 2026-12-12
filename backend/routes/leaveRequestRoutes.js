@@ -23,6 +23,13 @@ router.post("/", leaveRequestController.createLeaveRequest);
 
 router.get("/", adminSide, leaveRequestController.getLeaveRequests);
 
+// Form phân công (cả tài khoản Kho) cần biết tài nào đã được duyệt nghỉ
+router.get(
+  "/approved",
+  requireRole("SUPER_ADMIN", "ADMIN", "WAREHOUSE"),
+  leaveRequestController.getApprovedLeaves
+);
+
 router.put(
   "/:id/review",
   adminSide,

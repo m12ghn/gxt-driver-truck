@@ -3,6 +3,7 @@ import { getVehicles } from "../api/vehicleApi";
 import { getDrivers } from "../api/driverApi";
 import { createAssignment, updateAssignment } from "../api/assignmentApi";
 import { getWarehouses } from "../api/warehouseApi";
+import { getApprovedLeaves } from "../api/leaveRequestApi";
 import {
   warehouses as fallbackWarehouses,
   officialWarehouseNames,
@@ -20,6 +21,9 @@ import {
   TextField,
   MenuItem,
   Autocomplete,
+  Alert,
+  Box,
+  Typography,
 } from "@mui/material";
 
 export default function AssignmentDialog({
@@ -47,6 +51,39 @@ export default function AssignmentDialog({
   const [driverId, setDriverId] = useState("");
 
   const isEdit = Boolean(assignment?.id);
+
+  // Tài xế đã được duyệt nghỉ trong ngày đang chọn
+  const [leaveDriverIds, setLeaveDriverIds] = useState(new Set());
+
+  useEffect(() => {
+    if (!open || !/^\d{4}-\d{2}-\d{2}$/.test(ngay)) {
+      setLeaveDriverIds(new Set());
+      return;
+    }
+    let cancelled = false;
+    getApprovedLeaves(ngay)
+      .then((res) => {
+        if (cancelled) return;
+        setLeaveDriverIds(
+          new Set((res.data?.data || []).map((item) => Number(item.driverId)))
+        );
+      })
+      .catch((err) => {
+        console.error(err);
+        if (!cancelled) setLeaveDriverIds(new Set());
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [open, ngay]);
+
+  const isOnLeave = (id) => leaveDriverIds.has(Number(id));
+  // Khi sửa mà giữ nguyên tài xế và ngày cũ thì không chặn (lưu các thay đổi khác)
+  const keepsOldDriverAndDay =
+    isEdit &&
+    Number(driverId) === Number(assignment?.driverId) &&
+    ngay === String(assignment?.ngay || "").slice(0, 10);
+  const leaveBlocked = Boolean(driverId) && isOnLeave(driverId) && !keepsOldDriverAndDay;
 
   useEffect(() => {
     if (!open) return;
@@ -122,6 +159,11 @@ export default function AssignmentDialog({
       !driverId
     ) {
       alert("Vui lòng nhập đầy đủ thông tin.");
+      return;
+    }
+
+    if (leaveBlocked) {
+      alert("Tài xế này đã được duyệt nghỉ phép ngày đã chọn. Vui lòng chọn tài xế khác.");
       return;
     }
 
@@ -298,6 +340,25 @@ export default function AssignmentDialog({
                     )
                 );
               }}
+              getOptionDisabled={(option) =>
+                isOnLeave(option.id) &&
+                !(keepsOldDriverAndDay && Number(option.id) === Number(driverId))
+              }
+              renderOption={(props, option) => {
+                const { key, ...rest } = props;
+                return (
+                  <Box component="li" key={key} {...rest}>
+                    <Box>
+                      {`${option.msnv || ""} - ${option.hoTen || ""}`.trim()}
+                      {isOnLeave(option.id) && (
+                        <Typography variant="caption" color="error" component="div">
+                          Đã được duyệt nghỉ ngày này
+                        </Typography>
+                      )}
+                    </Box>
+                  </Box>
+                );
+              }}
               noOptionsText="Không tìm thấy tài xế"
               renderInput={(params) => (
                 <TextField
@@ -308,6 +369,16 @@ export default function AssignmentDialog({
               )}
             />
           </Grid>
+
+          {Boolean(driverId) && isOnLeave(driverId) && (
+            <Grid size={{ xs: 12 }}>
+              <Alert severity={leaveBlocked ? "error" : "warning"}>
+                {leaveBlocked
+                  ? "Tài xế này đã được duyệt nghỉ phép ngày đã chọn. Không thể phân công, vui lòng chọn tài xế khác."
+                  : "Tài xế của chuyến này đã được duyệt nghỉ phép ngày này. Nên đổi sang tài xế khác."}
+              </Alert>
+            </Grid>
+          )}
 
         </Grid>
 
@@ -322,6 +393,7 @@ export default function AssignmentDialog({
         <Button
           variant="contained"
           onClick={handleSave}
+          disabled={leaveBlocked}
         >
           {isEdit ? "Cập nhật" : "Lưu"}
         </Button>

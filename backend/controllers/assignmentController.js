@@ -49,6 +49,16 @@ const {
   withReadablePhotos,
 } = require("../utils/uploadToSupabase");
 
+// Tài xế đã được duyệt nghỉ ngày đó -> trả câu báo chặn, ngược lại null.
+async function leaveBlockMessage(driverId, ngay) {
+  if (!driverId || !ngay) return null;
+  if (!(await hasApprovedLeave(driverId, ngay))) return null;
+  const driver = await Driver.findByPk(driverId, { attributes: ["msnv", "hoTen"] });
+  const [y, m, d] = assignmentDateText(ngay).split("-");
+  const who = driver ? `${driver.msnv} - ${driver.hoTen}` : "này";
+  return `Tài xế ${who} đã được duyệt nghỉ phép ngày ${d}/${m}/${y}. Không thể phân công.`;
+}
+
 function denyIfOutOfScope(req, res, assignment) {
   try {
     assertWarehouseAccess(req, assignment.kho);
@@ -571,10 +581,11 @@ exports.createAssignment = async (req, res) => {
       });
     }
 
-    if (await hasApprovedLeave(driverId, ngay)) {
+    const leaveMsg = await leaveBlockMessage(driverId, ngay);
+    if (leaveMsg) {
       return res.status(400).json({
         success: false,
-        message: "Tài xế đã được duyệt nghỉ phép ngày này.",
+        message: leaveMsg,
       });
     }
 
@@ -1127,6 +1138,20 @@ exports.updateAssignment = async (req, res) => {
         success: false,
         message: "Tài xế đã được phân công trong ngày này.",
       });
+    }
+
+    // Đổi tài xế hoặc đổi ngày sang ngày tài đã được duyệt nghỉ -> chặn.
+    const driverChanged = Number(driverId) !== Number(assignment.driverId);
+    const dayChanged =
+      assignmentDateText(ngay) !== assignmentDateText(assignment.ngay);
+    if (driverChanged || dayChanged) {
+      const leaveMsg = await leaveBlockMessage(driverId, ngay);
+      if (leaveMsg) {
+        return res.status(400).json({
+          success: false,
+          message: leaveMsg,
+        });
+      }
     }
 
     await assignment.update({

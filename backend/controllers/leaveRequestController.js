@@ -211,6 +211,27 @@ exports.reviewLeaveRequest = async (req, res) => {
   }
 };
 
+// Danh sách tài xế đã được duyệt nghỉ trong 1 ngày (để form phân công cảnh báo).
+exports.getApprovedLeaves = async (req, res) => {
+  try {
+    await ensureLeaveRequestsTable();
+
+    const ngay = parseNgay(req.query.ngay);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(ngay)) {
+      return res.status(400).json({ success: false, message: "Ngày không hợp lệ." });
+    }
+
+    const items = await LeaveRequest.findAll({
+      where: { ngay, trangThai: "Đã duyệt" },
+      attributes: ["id", "driverId", "ngay", "lyDoXin"],
+    });
+
+    res.json({ success: true, data: items });
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message });
+  }
+};
+
 exports.hasApprovedLeave = async (driverId, ngay) => {
   const day = assignmentDateText(ngay);
   if (!day) return false;

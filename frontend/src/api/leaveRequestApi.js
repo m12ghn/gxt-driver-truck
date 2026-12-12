@@ -6,6 +6,11 @@ export const getLeaveRequests = (trangThai) => {
   return api.get(`/leave-requests${query}`);
 };
 
+// Tài xế đã được duyệt nghỉ trong 1 ngày (YYYY-MM-DD)
+export const getApprovedLeaves = (ngay) => {
+  return api.get(`/leave-requests/approved?ngay=${encodeURIComponent(ngay)}`);
+};
+
 // Duyệt / không duyệt. Không duyệt thì bắt buộc lý do.
 export const reviewLeaveRequest = (id, duyet, lyDoAdmin) => {
   return api.put(`/leave-requests/${id}/review`, { duyet, lyDoAdmin });
