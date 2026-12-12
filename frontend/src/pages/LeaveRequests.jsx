@@ -20,6 +20,7 @@ import {
   DialogContent,
   DialogActions,
   Alert,
+  TableSortLabel,
 } from "@mui/material";
 
 import { getLeaveRequests, reviewLeaveRequest } from "../api/leaveRequestApi";
@@ -50,6 +51,7 @@ export default function LeaveRequests() {
   const [items, setItems] = useState([]);
   const [loading, setLoading] = useState(true);
   const [statusFilter, setStatusFilter] = useState("Chờ duyệt");
+  const [sortDir, setSortDir] = useState("asc"); // sắp xếp theo ngày nghỉ
   const [review, setReview] = useState(null); // { item, duyet }
   const [lyDoAdmin, setLyDoAdmin] = useState("");
   const [saving, setSaving] = useState(false);
@@ -98,6 +100,13 @@ export default function LeaveRequests() {
     }
   }
 
+  // Sắp theo ngày nghỉ; cùng ngày thì yêu cầu gửi trước đứng trước.
+  const sortedItems = [...items].sort((a, b) => {
+    const byDay = String(a.ngay || "").localeCompare(String(b.ngay || ""));
+    if (byDay) return sortDir === "asc" ? byDay : -byDay;
+    return String(a.createdAt || "").localeCompare(String(b.createdAt || ""));
+  });
+
   return (
     <Box sx={{ height: "100%", minHeight: 0, display: "flex", flexDirection: "column" }}>
       <Stack
@@ -139,7 +148,15 @@ export default function LeaveRequests() {
           <Table stickyHeader size="small" sx={{ minWidth: 1000 }}>
             <TableHead>
               <TableRow>
-                <TableCell>Ngày nghỉ</TableCell>
+                <TableCell sortDirection={sortDir}>
+                  <TableSortLabel
+                    active
+                    direction={sortDir}
+                    onClick={() => setSortDir((dir) => (dir === "asc" ? "desc" : "asc"))}
+                  >
+                    Ngày nghỉ
+                  </TableSortLabel>
+                </TableCell>
                 <TableCell>MSNV</TableCell>
                 <TableCell>Họ tên</TableCell>
                 <TableCell>SĐT</TableCell>
@@ -166,7 +183,7 @@ export default function LeaveRequests() {
                   </TableCell>
                 </TableRow>
               ) : (
-                items.map((item) => (
+                sortedItems.map((item) => (
                   <TableRow key={item.id} hover>
                     <TableCell sx={{ whiteSpace: "nowrap", fontWeight: 600 }}>
                       {formatDay(item.ngay)}
