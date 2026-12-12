@@ -4,6 +4,7 @@ const express = require("express");
 const cors = require("cors");
 
 const sequelize = require("./database/database");
+const { isSuperAdminCredentials } = require("./utils/password");
 const { ensureWarehouses } = require("./utils/ensureWarehouses");
 const { ensureAssignmentColumns } = require("./utils/ensureAssignmentColumns");
 const { ensureUserKhoColumn } = require("./utils/ensureUserKhoColumn");
@@ -76,10 +77,7 @@ function isSuperAdminLogin(req) {
     return false;
   }
 
-  return (
-    req.body?.taiKhoan === process.env.SUPER_ADMIN_USER &&
-    req.body?.matKhau === process.env.SUPER_ADMIN_PASS
-  );
+  return isSuperAdminCredentials(req.body?.taiKhoan, req.body?.matKhau);
 }
 
 function publicDbError(err) {

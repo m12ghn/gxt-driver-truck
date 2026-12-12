@@ -1,3 +1,4 @@
+const crypto = require("crypto");
 const bcrypt = require("bcryptjs");
 
 const isHashed = (value) => /^\$2[aby]\$/.test(String(value || ""));
@@ -20,4 +21,23 @@ function verifyPassword(plain, stored) {
   return { ok: candidate === saved, needsUpgrade: candidate === saved };
 }
 
-module.exports = { hashPassword, verifyPassword, isHashed };
+function safeEqual(a, b) {
+  const left = crypto.createHash("sha256").update(String(a)).digest();
+  const right = crypto.createHash("sha256").update(String(b)).digest();
+  return crypto.timingSafeEqual(left, right);
+}
+
+// Tài khoản Super Admin lấy từ biến môi trường. Bắt buộc cả 2 biến có giá
+// trị: nếu SUPER_ADMIN_PASS để trống thì KHÔNG cho đăng nhập (tránh đăng nhập
+// bằng mật khẩu rỗng). So sánh thời gian hằng để không lộ mật khẩu qua thời gian phản hồi.
+function isSuperAdminCredentials(taiKhoan, matKhau) {
+  const user = String(process.env.SUPER_ADMIN_USER || "");
+  const pass = String(process.env.SUPER_ADMIN_PASS || "");
+  if (!user || !pass) return false;
+
+  const userOk = safeEqual(String(taiKhoan ?? "").trim(), user);
+  const passOk = safeEqual(String(matKhau ?? ""), pass);
+  return userOk && passOk;
+}
+
+module.exports = { hashPassword, verifyPassword, isHashed, isSuperAdminCredentials };

@@ -16,6 +16,7 @@ const app = require("../app");
 const sequelize = require("../database/database");
 const User = require("../models/User");
 const Driver = require("../models/Driver");
+const Assignment = require("../models/Assignment");
 const { verifyPassword } = require("../utils/password");
 
 let server;
@@ -151,6 +152,33 @@ test("tài xế: chỉ xem dữ liệu của mình, không vào được API qu�
   assert.equal((await call("GET", "/api/assignments", { token })).status, 403);
   assert.equal((await call("GET", "/api/vehicles", { token })).status, 403);
   assert.equal((await call("GET", "/api/stats/dashboard", { token })).status, 403);
+});
+
+test("tài xế có token không Check In / báo sự cố được chuyến của tài xế khác", async () => {
+  const dr1 = await Driver.findOne({ where: { msnv: "DR1" } });
+  const a = await Assignment.create({ ngay: "2030-01-01", ca: "Ca 1", kho: "Kho A", driverId: dr1.id });
+
+  const r = await call("POST", "/api/auth/driver-login", { body: { msnv: "DR2", matKhau: "0912345679" } });
+  const token = r.json.data.token;
+  const body = { msnv: "DR1", odoCheckIn: 100, checkInLatitude: 10, checkInLongitude: 106 };
+
+  assert.equal((await call("PUT", `/api/assignments/${a.id}/driver-checkin`, { token, body })).status, 403);
+  assert.equal((await call("PUT", `/api/assignments/${a.id}/driver-checkout`, { token, body })).status, 403);
+  assert.equal(
+    (await call("POST", `/api/assignments/${a.id}/incidents`, { token, body: { msnv: "DR1", loai: "Sự cố", moTa: "x" } })).status,
+    403
+  );
+  assert.equal((await call("GET", `/api/assignments/${a.id}/incidents`, { token })).status, 403);
+});
+
+test("Super Admin không đăng nhập được khi SUPER_ADMIN_PASS để trống", async () => {
+  const saved = process.env.SUPER_ADMIN_PASS;
+  process.env.SUPER_ADMIN_PASS = "";
+  try {
+    assert.equal((await login("root", "")).status, 401);
+  } finally {
+    process.env.SUPER_ADMIN_PASS = saved;
+  }
 });
 
 test("chuyển tiếp: app tài xế cũ (chưa gửi token) vẫn dùng được route tài xế, không dùng được route quản trị", async () => {

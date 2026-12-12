@@ -43,6 +43,27 @@ function publicErrorMessage(err, fallback) {
   return fallback || msg || "Có lỗi xảy ra.";
 }
 
+// MSNV của tài xế thực hiện thao tác. Khi tài xế đăng nhập bằng token thì
+// lấy MSNV trong token (không tin MSNV client gửi lên); body gửi MSNV khác
+// token -> trả null để bị chặn. Tài xế ẩn danh (chế độ chuyển tiếp) và phía
+// quản trị vẫn dùng MSNV trong body như trước.
+function resolveDriverMsnv(req) {
+  const bodyMsnv = String(req.body?.msnv || "").trim();
+  const identity = req.identity;
+
+  if (identity?.quyen === "DRIVER" && !identity.anonymous) {
+    const tokenMsnv = String(identity.msnv || "").trim();
+    if (!tokenMsnv || (bodyMsnv && bodyMsnv !== tokenMsnv)) return null;
+    return tokenMsnv;
+  }
+
+  return bodyMsnv || null;
+}
+
+function assignmentBelongsTo(assignment, msnv) {
+  return Boolean(msnv) && String(assignment?.Driver?.msnv || "").trim() === msnv;
+}
+
 function isHttpUrl(value) {
   return typeof value === "string" && /^https?:\/\//i.test(value.trim());
 }
@@ -129,14 +150,14 @@ exports.driverCheckIn = async (req, res) => {
       });
     }
 
+    const msnv = resolveDriverMsnv(req);
     const {
-      msnv,
       odoCheckIn,
       checkInLatitude,
       checkInLongitude,
     } = req.body;
 
-    if (!msnv || assignment.Driver?.msnv !== msnv) {
+    if (!assignmentBelongsTo(assignment, msnv)) {
       return res.status(403).json({
         success: false,
         message: "Phân công này không thuộc về tài xế đăng nhập.",
@@ -272,15 +293,15 @@ exports.driverCheckOut = async (req, res) => {
       });
     }
 
+    const msnv = resolveDriverMsnv(req);
     const {
-      msnv,
       odoCheckOut,
       checkOutLatitude,
       checkOutLongitude,
       confirmAbnormalOdo,
     } = req.body;
 
-    if (!msnv || assignment.Driver?.msnv !== msnv) {
+    if (!assignmentBelongsTo(assignment, msnv)) {
       return res.status(403).json({
         success: false,
         message: "Phân công này không thuộc về tài xế đăng nhập.",
@@ -461,9 +482,10 @@ exports.createIncident = async (req, res) => {
       });
     }
 
-    const { msnv, loai, moTa, latitude, longitude } = req.body;
+    const msnv = resolveDriverMsnv(req);
+    const { loai, moTa, latitude, longitude } = req.body;
 
-    if (!msnv || assignment.Driver?.msnv !== msnv) {
+    if (!assignmentBelongsTo(assignment, msnv)) {
       return res.status(403).json({
         success: false,
         message: "Phân công này không thuộc về tài xế đăng nhập.",
@@ -560,12 +582,26 @@ exports.createIncident = async (req, res) => {
 // ==============================
 exports.getIncidents = async (req, res) => {
   try {
-    const assignment = await Assignment.findByPk(req.params.id);
+    const assignment = await Assignment.findByPk(req.params.id, {
+      include: [Driver],
+    });
 
     if (!assignment) {
       return res.status(404).json({
         success: false,
         message: "Không tìm thấy phân công.",
+      });
+    }
+
+    // Tài xế đăng nhập bằng token chỉ xem được sự cố của chuyến mình.
+    if (
+      req.identity?.quyen === "DRIVER" &&
+      !req.identity.anonymous &&
+      !assignmentBelongsTo(assignment, resolveDriverMsnv(req))
+    ) {
+      return res.status(403).json({
+        success: false,
+        message: "Phân công này không thuộc về tài xế đăng nhập.",
       });
     }
 

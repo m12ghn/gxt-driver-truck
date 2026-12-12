@@ -3,7 +3,11 @@ const User = require("../models/User");
 const Driver = require("../models/Driver");
 const { parseKhoList } = require("../utils/scopeHelpers");
 const { signToken } = require("../middlewares/auth");
-const { hashPassword, verifyPassword } = require("../utils/password");
+const {
+  hashPassword,
+  verifyPassword,
+  isSuperAdminCredentials,
+} = require("../utils/password");
 
 function phoneVariants(value) {
   const digits = String(value || "").replace(/\D/g, "");
@@ -53,10 +57,7 @@ exports.adminLogin = async (req, res) => {
     const taiKhoan = String(req.body.taiKhoan ?? "").trim();
     const matKhau = String(req.body.matKhau ?? "");
 
-    if (
-      taiKhoan === process.env.SUPER_ADMIN_USER &&
-      matKhau === process.env.SUPER_ADMIN_PASS
-    ) {
+    if (isSuperAdminCredentials(taiKhoan, matKhau)) {
 
       const superAdmin = {
         id: 0,
@@ -271,4 +272,4 @@ exports.driverLogin = async (req, res) => {
       message: err.message,
     });
   }
-};
+};

@@ -11,6 +11,8 @@
 - API không còn trả cột `matKhau`.
 - Mật khẩu admin/kho được **băm bcrypt**: mật khẩu cũ (chữ thường) tự được băm ở lần đăng nhập đúng đầu tiên.
 - Giới hạn 10 lần đăng nhập sai / 15 phút (theo IP + tài khoản).
+- Tài xế có token chỉ Check In/Out, báo và xem sự cố trên chuyến của chính mình (MSNV lấy từ token, không tin MSNV trong body).
+- Super Admin: so sánh tài khoản/mật khẩu thời gian hằng; `SUPER_ADMIN_PASS` để trống thì **không** đăng nhập được (trước đây mật khẩu rỗng vẫn vào được).
 - CORS có thể giới hạn theo domain.
 
 ## Biến môi trường (Vercel → project backend → Settings → Environment Variables)
@@ -38,4 +40,4 @@ Test dùng `sequelize.sync({ force: true })` — **chỉ trỏ vào database tes
 ## Còn lại (chưa làm)
 - Mật khẩu tài xế vẫn là số điện thoại (so với `soDienThoai`) — nên cho tài xế đặt mật khẩu riêng.
 - Màn Sửa User đang đặt lại mật khẩu = MSNV mỗi lần lưu.
-- `driver-checkin/checkout` theo `:id` chưa kiểm tra phân công đó có thuộc tài xế đăng nhập hay không.
+- Tài xế ẩn danh (app cũ, chưa có token) vẫn Check In/Out theo MSNV gửi trong body cho tới khi đặt `AUTH_LEGACY=off`.
