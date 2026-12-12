@@ -160,7 +160,6 @@ exports.driverCheckIn = async (req, res) => {
       odoCheckIn,
       checkInLatitude,
       checkInLongitude,
-      confirmOdoUnreadable,
     } = req.body;
 
     if (!assignmentBelongsTo(assignment, msnv)) {
@@ -248,16 +247,11 @@ exports.driverCheckIn = async (req, res) => {
 
     const checkInPhotos = resolved.photos;
 
-    // AI đọc số trên ảnh ODO, lệch với số tài nhập thì không cho Check In.
+    // AI đọc số trên ảnh ODO để cảnh báo admin nếu lệch (không chặn tài xế).
     const odoAi = await checkOdoPhoto({
       odo: odoCheck.odo,
       photoUrl: checkInPhotos?.manOdo,
-      confirmUnreadable: confirmOdoUnreadable,
-      label: "ODO Check In",
     });
-    if (!odoAi.ok) {
-      return res.status(odoAi.status).json(odoAi.body);
-    }
 
     await assignment.update({
       trangThai: "Đã Check In",
@@ -318,7 +312,6 @@ exports.driverCheckOut = async (req, res) => {
       checkOutLatitude,
       checkOutLongitude,
       confirmAbnormalOdo,
-      confirmOdoUnreadable,
     } = req.body;
 
     if (!assignmentBelongsTo(assignment, msnv)) {
@@ -402,16 +395,11 @@ exports.driverCheckOut = async (req, res) => {
 
     const checkOutPhotos = resolved.photos;
 
-    // AI đọc số trên ảnh ODO, lệch với số tài nhập thì không cho Check Out.
+    // AI đọc số trên ảnh ODO để cảnh báo admin nếu lệch (không chặn tài xế).
     const odoAi = await checkOdoPhoto({
       odo: odoCheck.odo,
       photoUrl: checkOutPhotos?.manOdo,
-      confirmUnreadable: confirmOdoUnreadable,
-      label: "ODO Check Out",
     });
-    if (!odoAi.ok) {
-      return res.status(odoAi.status).json(odoAi.body);
-    }
 
     await assignment.update({
       trangThai: "Hoàn thành",

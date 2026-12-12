@@ -1,9 +1,11 @@
 // AI đọc số ODO trên ảnh "Màn hình ODO" tài xế chụp lúc Check In / Check Out,
 // rồi so với số tài xế tự nhập.
 //
+// Chỉ để cảnh báo admin, không chặn tài xế.
 // Bật khi có ANTHROPIC_API_KEY. Tắt hẳn: ODO_AI_CHECK=off.
-// AI không chạy được (thiếu key, mạng, quá tải...) thì KHÔNG chặn tài xế:
-// chuyến vẫn ghi nhận bình thường, chỉ không có số AI đọc.
+// Đổi model (vd rẻ hơn): ODO_AI_MODEL=claude-haiku-5-5.
+// AI không chạy được (thiếu key, mạng, quá tải...) thì chuyến vẫn ghi nhận
+// bình thường, chỉ không có số AI đọc.
 
 const AnthropicModule = require("@anthropic-ai/sdk");
 
@@ -40,7 +42,7 @@ function isEnabled() {
 
 function getClient() {
   if (!client) {
-    client = new Anthropic({ timeout: 25 * 1000, maxRetries: 1 });
+    client = new Anthropic({ timeout: 15 * 1000, maxRetries: 0 });
   }
   return client;
 }
@@ -136,47 +138,24 @@ async function readOdoFromPhoto(url) {
   }
 }
 
-// So số tài nhập với số AI đọc trên ảnh.
-// -> { ok: true, odoAi, mismatch } hoặc { ok: false, status, body } để trả về app tài xế.
-async function checkOdoPhoto({ odo, photoUrl, confirmUnreadable, label }) {
+// So số tài nhập với số AI đọc trên ảnh. Không bao giờ chặn tài xế:
+// chỉ trả số AI đọc và cờ lệch để admin thấy cảnh báo.
+// -> { odoAi, mismatch }
+async function checkOdoPhoto({ odo, photoUrl }) {
   const result = await readOdoFromPhoto(photoUrl);
 
   if (result.status === "skipped") {
-    return { ok: true, odoAi: null, mismatch: false };
+    return { odoAi: null, mismatch: false };
   }
 
   if (result.status === "unreadable") {
-    if (confirmUnreadable === true || confirmUnreadable === "true") {
-      // Tài xác nhận ảnh đã rõ -> cho qua nhưng gắn cờ để admin kiểm tra.
-      return { ok: true, odoAi: null, mismatch: true };
-    }
-    return {
-      ok: false,
-      status: 400,
-      body: {
-        success: false,
-        odoUnreadable: true,
-        message:
-          "Hệ thống không đọc được số trên ảnh ODO. Vui lòng chụp lại ảnh Màn hình ODO rõ nét, thấy đủ các chữ số, không bị lóa.",
-      },
-    };
+    return { odoAi: null, mismatch: true };
   }
 
   const typed = Number(odo);
-  if (Math.abs(result.odo - typed) <= TOLERANCE_KM) {
-    return { ok: true, odoAi: result.odo, mismatch: false };
-  }
-
   return {
-    ok: false,
-    status: 400,
-    body: {
-      success: false,
-      odoAiMismatch: true,
-      odoAi: result.odo,
-      odoNhap: typed,
-      message: `Số ${label || "ODO"} bạn nhập (${typed}) không khớp với số trên ảnh (${result.odo}). Vui lòng nhập đúng số trên đồng hồ, hoặc chụp lại ảnh ODO nếu ảnh chưa rõ.`,
-    },
+    odoAi: result.odo,
+    mismatch: Math.abs(result.odo - typed) > TOLERANCE_KM,
   };
 }
 
