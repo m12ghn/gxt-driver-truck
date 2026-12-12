@@ -306,7 +306,8 @@ exports.importExcel = async (req, res) => {
         (item) => `${assignmentDateText(item.ngay)}|${item.driverId}`
       )
     );
-    const needsLichConfirm = !hcm;
+    // Cả GXT và Vùng HCM: phân công mới cần tài xế xác nhận lịch.
+    const needsLichConfirm = true;
 
     const takenVehicle = new Set(
       existing.map(

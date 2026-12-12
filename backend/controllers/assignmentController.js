@@ -580,7 +580,7 @@ exports.createAssignment = async (req, res) => {
 
     const cotList = normalizeCots(cots);
 
-    // GXT: tài xế phải vào mục Lịch bấm xác nhận thì mới thao tác chuyến.
+    // GXT và Vùng HCM: tài xế phải vào mục Lịch bấm xác nhận thì mới thao tác chuyến.
     const assignment = await Assignment.create({
       ngay,
       ca,
@@ -590,7 +590,7 @@ exports.createAssignment = async (req, res) => {
       driverId,
       trangThai: "Chưa thực hiện",
       cots: cotList.length ? cotList : null,
-      lichXacNhan: isVungHcm(duAn),
+      lichXacNhan: false,
     });
 
     res.status(201).json({

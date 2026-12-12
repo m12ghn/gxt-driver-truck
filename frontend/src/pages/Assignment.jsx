@@ -722,9 +722,7 @@ export default function Assignment({ duAn = DU_AN_GXT }) {
               <TableCell sx={{ whiteSpace: "nowrap" }}>SĐT</TableCell>
               <TableCell sx={{ whiteSpace: "nowrap" }}>Check In</TableCell>
               <TableCell sx={{ whiteSpace: "nowrap" }}>Check Out</TableCell>
-              {!hcm && (
-                <TableCell sx={{ whiteSpace: "nowrap" }}>Lịch</TableCell>
-              )}
+              <TableCell sx={{ whiteSpace: "nowrap" }}>Lịch</TableCell>
               <TableCell sx={{ whiteSpace: "nowrap" }}>Trạng thái</TableCell>
               <TableCell sx={{ whiteSpace: "nowrap" }}>{confirmLabel}</TableCell>
 
@@ -741,13 +739,13 @@ export default function Assignment({ duAn = DU_AN_GXT }) {
           <TableBody>
           {loading && assignments.length === 0 ? (
             <TableRow>
-              <TableCell colSpan={(isAdmin ? 13 : 12) + (hcm ? 0 : 1)} align="center" sx={{ py: 6 }}>
+              <TableCell colSpan={isAdmin ? 14 : 13} align="center" sx={{ py: 6 }}>
                 <CircularProgress size={28} />
               </TableCell>
             </TableRow>
           ) : filteredAssignments.length === 0 ? (
             <TableRow>
-              <TableCell colSpan={(isAdmin ? 13 : 12) + (hcm ? 0 : 1)} align="center" sx={{ py: 4 }}>
+              <TableCell colSpan={isAdmin ? 14 : 13} align="center" sx={{ py: 4 }}>
                 Không có phân công trong khoảng đã xem.
               </TableCell>
             </TableRow>
@@ -796,15 +794,13 @@ export default function Assignment({ duAn = DU_AN_GXT }) {
       {formatTime(item.checkOutTime)}
     </TableCell>
 
-    {!hcm && (
-      <TableCell sx={{ whiteSpace: "nowrap" }}>
-        {item.lichXacNhan === false ? (
-          <Chip label="Chưa nhận" color="warning" size="small" variant="outlined" />
-        ) : (
-          <Chip label="Đã nhận" color="success" size="small" variant="outlined" />
-        )}
-      </TableCell>
-    )}
+    <TableCell sx={{ whiteSpace: "nowrap" }}>
+      {item.lichXacNhan === false ? (
+        <Chip label="Chưa nhận" color="warning" size="small" variant="outlined" />
+      ) : (
+        <Chip label="Đã nhận" color="success" size="small" variant="outlined" />
+      )}
+    </TableCell>
 
     <TableCell>
 
