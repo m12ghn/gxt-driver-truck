@@ -74,6 +74,7 @@ function readPlanSheet(buffer) {
 
   const rows = [];
   const cotsByRow = [];
+  const valuesByRow = [];
   for (let r = 1; r < aoa.length; r += 1) {
     const values = aoa[r] || [];
     const row = {};
@@ -81,14 +82,46 @@ function readPlanSheet(buffer) {
       if (key) row[key] = values[j] ?? "";
     });
     rows.push(row);
-    cotsByRow.push(parseCotsFromAoaRow(header, values, aoaNum[r] || values));
+    valuesByRow.push(values);
+    // Ô nằm dưới tiêu đề COT nhưng thực ra là biển số / tài xế / loại xe
+    // (dữ liệu dán lệch cột) thì không coi là mã cột.
+    cotsByRow.push(
+      parseCotsFromAoaRow(header, values, aoaNum[r] || values).filter(
+        (item) => !looksLikePlate(item.ma) && !looksLikeDriver(item.ma)
+      )
+    );
   }
 
-  return { rows, cotsByRow };
+  return { rows, cotsByRow, valuesByRow };
+}
+
+const PLATE_RE = /^\d{2}[A-Z]{1,2}\d?[-.\s]?\d{3}\.?\d{1,2}$/i;
+const DRIVER_RE = /^\s*\d{5,}\s+\S/;
+
+function looksLikePlate(value) {
+  return PLATE_RE.test(String(value ?? "").replace(/\u00a0/g, " ").trim());
+}
+
+function looksLikeDriver(value) {
+  return DRIVER_RE.test(String(value ?? "").replace(/\u00a0/g, " "));
+}
+
+// Biển số: ưu tiên cột tiêu đề "Biển số"; nếu ô đó không phải biển số
+// (file dán lệch cột) thì tìm ô đầu tiên trong dòng có dạng biển số.
+function plateOfRow(row, values) {
+  const byHeader = String(
+    cell(row, "Biển số", "Bien so", "Biển số xe", "Bien so xe", "BSX") || ""
+  ).trim();
+  if (looksLikePlate(byHeader)) return byHeader;
+  const found = (values || []).find((item) => looksLikePlate(item));
+  if (found) return String(found).trim();
+  return looksLikeDriver(byHeader) ? "" : byHeader;
 }
 
 // Cột tài xế: "MSNV" hoặc cột thông tin tài xế dạng "3195987 Trần Anh Tú".
-function driverMsnvOfRow(row) {
+// Nếu cột theo tiêu đề không có MSNV (file dán lệch cột) thì tìm trong cả
+// dòng ô có dạng "MSNV Họ tên".
+function driverMsnvOfRow(row, values) {
   const direct = cell(row, "MSNV", "Msnv");
   if (String(direct).trim()) return direct;
 
@@ -96,7 +129,11 @@ function driverMsnvOfRow(row) {
     const h = normalizeHeader(name);
     return h.includes("msnv") || h.includes("tai xe") || h.startsWith("thong tin");
   });
-  const text = String(key ? row[key] : "").trim();
+  let text = String(key ? row[key] : "").trim();
+  if (!/^\d{4,}/.test(text)) {
+    const found = (values || []).find((item) => looksLikeDriver(item));
+    if (found) text = String(found).trim();
+  }
   const digits = text.match(/\d{4,}/);
   return digits ? digits[0] : text;
 }
@@ -229,7 +266,7 @@ exports.importExcel = async (req, res) => {
       });
     }
 
-    const { rows, cotsByRow } = readPlanSheet(req.file.buffer);
+    const { rows, cotsByRow, valuesByRow } = readPlanSheet(req.file.buffer);
     const duAn = parseDuAn(req.body?.duAn);
     const hcm = isVungHcm(duAn);
     const locationLabel = hcm ? "bưu cục" : "kho";
@@ -336,10 +373,8 @@ exports.importExcel = async (req, res) => {
         continue;
       }
 
-      const bienSo = String(
-        cell(row, "Biển số", "Bien so", "Biển số xe", "Bien so xe", "BSX") || ""
-      ).trim();
-      const msnv = normalizeMsnv(driverMsnvOfRow(row));
+      const bienSo = plateOfRow(row, valuesByRow[i]);
+      const msnv = normalizeMsnv(driverMsnvOfRow(row, valuesByRow[i]));
       const cots = cotsByRow[i] || [];
       const ca =
         normalizeCa(cell(row, "Ca")) || caFromCots(cots) || "Ca 1";
