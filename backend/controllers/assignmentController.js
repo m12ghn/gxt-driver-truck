@@ -67,13 +67,13 @@ async function plateOf(vehicleId) {
   return vehicle?.bienSo || "";
 }
 
-function newScheduleNotice({ driverId, ngay, kho, ca, bienSo, by }) {
+function newScheduleNotice({ driverId, ngay, kho, ca, bienSo, by, duAn }) {
   return {
     driverId,
     loai: "LICH",
     link: "/schedule",
     tieuDe: `Bạn có lịch mới ngày ${formatDay(ngay)}`,
-    noiDung: `Kho: ${kho} · Xe: ${bienSo || "--"} · ${ca}. Vào mục Lịch để xác nhận.`,
+    noiDung: `${isVungHcm(duAn) ? "Bưu cục" : "Kho"}: ${kho} · Xe: ${bienSo || "--"} · ${ca}. Vào mục Lịch để xác nhận.`,
     createdBy: by,
   };
 }
@@ -447,24 +447,13 @@ exports.exportExcel = async (req, res) => {
 
 exports.downloadTemplate = (req, res) => {
   const hcm = isVungHcm(req.query.duAn);
-  const rows = hcm
-    ? [
-        {
-          Ngày: "04/12/2026",
-          Ca: "Ca 1",
-          "ID bưu cục": "5001",
-          "Bưu cục": "Bưu cục mẫu - Q.1",
-          "Biển số": "50F-12345",
-          MSNV: "123456",
-        },
-      ]
-    : null;
 
-  // GXT: đúng dạng bảng kế hoạch (COT 1 = chuyến GXT, COT 2..5 = cột KTC
-  // chạy tiếp). Cột COT nào không dùng thì để trống.
-  const gxtHeader = [
+  // GXT và Vùng HCM dùng chung một dạng bảng kế hoạch (COT 1 = chuyến chính,
+  // COT 2..5 = cột KTC chạy tiếp). Cột COT nào không dùng thì để trống.
+  // Vùng HCM: cột địa điểm là BƯU CỤC (ghi tên hoặc ID bưu cục).
+  const header = [
     "Ngày",
-    "KHO",
+    hcm ? "BƯU CỤC" : "KHO",
     "COT 1", "TIME IN", "TIME OUT",
     "COT 2", "TIME IN", "TIME OUT",
     "COT 3", "TIME IN", "TIME OUT",
@@ -474,35 +463,52 @@ exports.downloadTemplate = (req, res) => {
     "Loại Xe",
     "Tài xế (MSNV Họ tên)",
   ];
-  const gxtRows = [
-    [
-      "10/12/2026", "Tân Bình",
-      "GXT_TB_01", "07:30", "18:30",
-      "", "", "",
-      "SG_LAYC_062_1", "18:00", "20:00",
-      "SG_LAY20_022", "20:00", "23:00",
-      "", "", "",
-      "50H-94453", "VAN", "3195987 Nguyễn Văn A",
-    ],
-    [
-      "10/12/2026", "Tân Tạo",
-      "GXT_TT_01", "07:30", "18:30",
-      "", "", "",
-      "SG_LAYC_054", "18:00", "20:00",
-      "", "", "",
-      "", "", "",
-      "50E-18532", "VAN", "3180640 Trần Văn B",
-    ],
-  ];
+  const sampleRows = hcm
+    ? [
+        [
+          "10/12/2026", "Bưu cục mẫu - Q.1",
+          "HCM_Q1_01", "07:30", "18:30",
+          "", "", "",
+          "SG_LAYC_062_1", "18:00", "20:00",
+          "", "", "",
+          "", "", "",
+          "50F-12345", "VAN", "3195987 Nguyễn Văn A",
+        ],
+        [
+          "10/12/2026", "5001",
+          "HCM_Q3_01", "07:30", "18:30",
+          "", "", "",
+          "", "", "",
+          "", "", "",
+          "", "", "",
+          "50E-67890", "VAN", "3180640 Trần Văn B",
+        ],
+      ]
+    : [
+        [
+          "10/12/2026", "Tân Bình",
+          "GXT_TB_01", "07:30", "18:30",
+          "", "", "",
+          "SG_LAYC_062_1", "18:00", "20:00",
+          "SG_LAY20_022", "20:00", "23:00",
+          "", "", "",
+          "50H-94453", "VAN", "3195987 Nguyễn Văn A",
+        ],
+        [
+          "10/12/2026", "Tân Tạo",
+          "GXT_TT_01", "07:30", "18:30",
+          "", "", "",
+          "SG_LAYC_054", "18:00", "20:00",
+          "", "", "",
+          "", "", "",
+          "50E-18532", "VAN", "3180640 Trần Văn B",
+        ],
+      ];
 
-  const worksheet = rows
-    ? XLSX.utils.json_to_sheet(rows)
-    : XLSX.utils.aoa_to_sheet([gxtHeader, ...gxtRows]);
-  if (!rows) {
-    worksheet["!cols"] = gxtHeader.map((name) => ({
-      wch: name.startsWith("COT") ? 16 : name.startsWith("TIME") ? 9 : 14,
-    }));
-  }
+  const worksheet = XLSX.utils.aoa_to_sheet([header, ...sampleRows]);
+  worksheet["!cols"] = header.map((name, index) => ({
+    wch: index === 1 && hcm ? 22 : name.startsWith("COT") ? 16 : name.startsWith("TIME") ? 9 : 14,
+  }));
   const workbook = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(workbook, worksheet, "PhanCong");
 
@@ -648,6 +654,7 @@ exports.createAssignment = async (req, res) => {
           ca,
           bienSo: await plateOf(vehicleId),
           by: req.identity?.msnv,
+          duAn,
         }),
       ]);
     }
@@ -1225,6 +1232,7 @@ exports.updateAssignment = async (req, res) => {
       kho,
       vehicleId,
       driverId,
+      duAn,
     });
 
     res.json({
@@ -1272,6 +1280,7 @@ async function notifyScheduleUpdate(req, before, after) {
           ca: after.ca,
           bienSo: await plateOf(after.vehicleId),
           by,
+          duAn: after.duAn,
         })
       );
     }
@@ -1285,7 +1294,9 @@ async function notifyScheduleUpdate(req, before, after) {
     lines.push(`Ngày: ${formatDay(before.ngay)} → ${formatDay(after.ngay)}`);
   }
   if (before.ca !== after.ca) lines.push(`Ca: ${before.ca} → ${after.ca}`);
-  if (before.kho !== after.kho) lines.push(`Kho: ${before.kho} → ${after.kho}`);
+  if (before.kho !== after.kho) {
+    lines.push(`${isVungHcm(after.duAn) ? "Bưu cục" : "Kho"}: ${before.kho} → ${after.kho}`);
+  }
   if (Number(before.vehicleId) !== Number(after.vehicleId)) {
     const [oldPlate, newPlate] = await Promise.all([
       plateOf(before.vehicleId),

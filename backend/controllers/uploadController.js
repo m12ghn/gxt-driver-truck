@@ -560,7 +560,7 @@ exports.importExcel = async (req, res) => {
           loai: "LICH",
           link: "/schedule",
           tieuDe: `Bạn có lịch mới ngày ${formatDay(ngay)}`,
-          noiDung: `Kho: ${kho} · Xe: ${bienSo} · ${ca}. Vào mục Lịch để xác nhận.`,
+          noiDung: `${hcm ? "Bưu cục" : "Kho"}: ${kho} · Xe: ${bienSo} · ${ca}. Vào mục Lịch để xác nhận.`,
           createdBy: req.identity?.msnv,
         });
       }
