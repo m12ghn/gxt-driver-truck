@@ -25,6 +25,17 @@ const {
 } = require("../utils/scheduleHelpers");
 const { hasApprovedLeave } = require("./leaveRequestController");
 const { notifyDrivers, isUpcoming, formatDay } = require("../utils/notify");
+const { attachOdoWarnings } = require("../utils/odoAudit");
+
+// Cảnh báo ODO chỉ để admin tham khảo: lỗi khi tính thì vẫn trả danh sách.
+async function withOdoWarnings(assignments) {
+  try {
+    return await attachOdoWarnings(assignments);
+  } catch (err) {
+    console.error("attachOdoWarnings:", err.message);
+    return assignments;
+  }
+}
 
 const {
   applyWarehouseScope,
@@ -280,7 +291,7 @@ exports.getAssignments = async (req, res) => {
 
     res.json({
       success: true,
-      data: assignments,
+      data: await withOdoWarnings(assignments),
     });
 
     kickOverdueMark();
@@ -329,6 +340,11 @@ exports.exportExcel = async (req, res) => {
       ],
     });
 
+    const warned = await withOdoWarnings(assignments);
+    const warningsById = new Map(
+      warned.map((item) => [Number(item.id), item.odoCanhBao || []])
+    );
+
     const rows = assignments.map((item) => {
       const payroll = getShiftPayroll(item.ca);
 
@@ -350,6 +366,7 @@ exports.exportExcel = async (req, res) => {
       "Check In - ODO": item.odoCheckIn ?? "",
       "Check Out - Thời gian": formatVietnamDateTime(item.checkOutTime),
       "Check Out - ODO": item.odoCheckOut ?? "",
+      "Cảnh báo ODO": (warningsById.get(Number(item.id)) || []).join("\n"),
       "User xác nhận": item.warehouseConfirmBy || "",
       ...(isVungHcm(req.query.duAn)
         ? {
@@ -1412,7 +1429,7 @@ exports.updateAssignmentOdo = async (req, res) => {
       success: true,
       message: warning || "Cập nhật ODO thành công.",
       warning,
-      data: assignment,
+      data: (await withOdoWarnings([assignment]))[0],
     });
   } catch (err) {
     res.status(500).json({

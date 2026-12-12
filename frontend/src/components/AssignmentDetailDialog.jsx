@@ -194,6 +194,8 @@ function CheckSection({
   accentColor,
   time,
   odo,
+  odoAi,
+  odoMismatch,
   odoEditor,
   latitude,
   longitude,
@@ -265,6 +267,13 @@ function CheckSection({
               value={odo ?? "-"}
             />
           )}
+
+          {odoAi != null && !odoMismatch && (
+            <Typography variant="caption" color="success.main" sx={{ display: "block", mt: -1, mb: 1.5 }}>
+              AI đọc ảnh ODO: {odoAi} — khớp số tài xế nhập.
+            </Typography>
+          )}
+
 
           <InfoRow
             icon={<PlaceIcon sx={{ fontSize: 16, color: "text.secondary" }} />}
@@ -615,6 +624,19 @@ export default function AssignmentDetailDialog({
           </Paper>
         )}
 
+        {assignment.odoCanhBao?.length > 0 && (
+          <Alert severity="warning" sx={{ mb: 2.5 }}>
+            <Typography fontWeight={700} mb={0.5}>
+              ODO cần kiểm tra — xem ảnh Màn hình ODO bên dưới để đối chiếu
+            </Typography>
+            {assignment.odoCanhBao.map((text) => (
+              <Typography key={text} variant="body2">
+                • {text}
+              </Typography>
+            ))}
+          </Alert>
+        )}
+
         <Grid container spacing={2.5}>
           <Grid size={{ xs: 12, md: 6 }}>
             <CheckSection
@@ -623,6 +645,8 @@ export default function AssignmentDetailDialog({
               accentColor="#0F9B94"
               time={assignment.checkInTime}
               odo={assignment.odoCheckIn}
+              odoAi={assignment.odoCheckInAi}
+              odoMismatch={assignment.odoCheckInMismatch}
               odoEditor={
                 canEditOdo ? (
                   <OdoEditor
@@ -649,6 +673,8 @@ export default function AssignmentDetailDialog({
               accentColor="#ef6c00"
               time={assignment.checkOutTime}
               odo={assignment.odoCheckOut}
+              odoAi={assignment.odoCheckOutAi}
+              odoMismatch={assignment.odoCheckOutMismatch}
               odoEditor={
                 canEditOdo ? (
                   <OdoEditor

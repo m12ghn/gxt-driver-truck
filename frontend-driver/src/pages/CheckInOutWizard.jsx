@@ -16,6 +16,7 @@ import {
 
 import ArrowBackIcon from "@mui/icons-material/ArrowBack";
 import WarningAmberIcon from "@mui/icons-material/WarningAmber";
+import CameraAltIcon from "@mui/icons-material/CameraAlt";
 import DirectionsIcon from "@mui/icons-material/Directions";
 
 import PhotoChecklist from "../components/PhotoChecklist";
@@ -67,6 +68,7 @@ export default function CheckInOutWizard({ mode }) {
   const [submitStatus, setSubmitStatus] = useState("");
   const [gpsAlert, setGpsAlert] = useState(null);
   const [odoAlert, setOdoAlert] = useState(null);
+  const [odoAiAlert, setOdoAiAlert] = useState(null);
   const [assignment, setAssignment] = useState(null);
   const [confirmAbnormalOdo, setConfirmAbnormalOdo] = useState(false);
   const uploadedPhotosRef = useRef(null);
@@ -119,7 +121,9 @@ export default function CheckInOutWizard({ mode }) {
       }
     }
 
-    setStep(STEP_PHOTOS);
+    // Quay lại sửa số khi đã chụp đủ ảnh -> vào thẳng bước xem lại.
+    const allPhotos = PHOTO_STEPS.every(({ key }) => photos[key]);
+    setStep(allPhotos ? STEP_REVIEW : STEP_PHOTOS);
   }
 
   function handlePhotoConfirm(key, blob) {
@@ -180,7 +184,41 @@ export default function CheckInOutWizard({ mode }) {
     }
   }
 
-  async function handleSubmit(confirmOdo = confirmAbnormalOdo) {
+  // Bỏ ảnh ODO cũ để tài chụp lại; các ảnh khác giữ nguyên, không tải lại.
+  function retakeOdoPhoto() {
+    setPhotos((prev) => {
+      const next = { ...prev };
+      delete next.manOdo;
+      return next;
+    });
+    setPhotoUrls((prev) => {
+      const next = { ...prev };
+      delete next.manOdo;
+      return next;
+    });
+    if (uploadedPhotosRef.current) {
+      const next = { ...uploadedPhotosRef.current };
+      delete next.manOdo;
+      uploadedPhotosRef.current = next;
+    }
+    setOdoAiAlert(null);
+    setStep(STEP_PHOTOS);
+  }
+
+  async function uploadMissingPhotos(folder) {
+    const cached = uploadedPhotosRef.current || {};
+    const missing = Object.fromEntries(
+      Object.entries(photos).filter(([key]) => !cached[key])
+    );
+    if (!Object.keys(missing).length) return cached;
+
+    const uploaded = await uploadDriverPhotos(missing, folder, (current, total) => {
+      setSubmitStatus(`Đang tải ảnh ${current}/${total}...`);
+    });
+    return { ...cached, ...uploaded };
+  }
+
+  async function handleSubmit(confirmOdo = confirmAbnormalOdo, confirmUnreadable = false) {
     setSubmitting(true);
     setSubmitStatus("Đang lấy GPS và tải ảnh...");
 
@@ -188,11 +226,7 @@ export default function CheckInOutWizard({ mode }) {
       const folder = isCheckIn ? "checkin" : "checkout";
       const [position, uploaded] = await Promise.all([
         getCurrentPosition(),
-        uploadedPhotosRef.current
-          ? Promise.resolve(uploadedPhotosRef.current)
-          : uploadDriverPhotos(photos, folder, (current, total) => {
-              setSubmitStatus(`Đang tải ảnh ${current}/${total}...`);
-            }),
+        uploadMissingPhotos(folder),
       ]);
       const photoMap = uploaded;
       uploadedPhotosRef.current = photoMap;
@@ -202,6 +236,7 @@ export default function CheckInOutWizard({ mode }) {
       const payload = {
         msnv: user.msnv,
         photos: photoMap,
+        confirmOdoUnreadable: confirmUnreadable,
       };
 
       if (isCheckIn) {
@@ -231,6 +266,11 @@ export default function CheckInOutWizard({ mode }) {
 
       if (err.response?.data?.needConfirmOdo) {
         setOdoAlert(err.response.data);
+        return;
+      }
+
+      if (err.response?.data?.odoAiMismatch || err.response?.data?.odoUnreadable) {
+        setOdoAiAlert(err.response.data);
         return;
       }
 
@@ -427,6 +467,62 @@ export default function CheckInOutWizard({ mode }) {
           >
             Số đúng, tiếp tục hoàn thành
           </Button>
+        </DialogActions>
+      </Dialog>
+
+      <Dialog open={Boolean(odoAiAlert)} onClose={() => setOdoAiAlert(null)}>
+        <DialogTitle sx={{ display: "flex", alignItems: "center", gap: 1 }}>
+          <WarningAmberIcon color="error" />
+          {odoAiAlert?.odoAiMismatch ? "Số ODO không khớp ảnh" : "Không đọc được ảnh ODO"}
+        </DialogTitle>
+
+        <DialogContent>
+          <Typography>{odoAiAlert?.message}</Typography>
+          {odoAiAlert?.odoAiMismatch && (
+            <Box sx={{ mt: 2, p: 1.5, bgcolor: "#fff4e5", borderRadius: 2 }}>
+              <Typography>
+                Bạn nhập: <b>{odoAiAlert.odoNhap}</b>
+              </Typography>
+              <Typography>
+                Trên ảnh: <b>{odoAiAlert.odoAi}</b>
+              </Typography>
+            </Box>
+          )}
+        </DialogContent>
+
+        <DialogActions sx={{ flexDirection: "column", gap: 1, p: 2 }}>
+          {odoAiAlert?.odoAiMismatch && (
+            <Button
+              fullWidth
+              variant="contained"
+              onClick={() => {
+                setOdoAiAlert(null);
+                setStep(STEP_ODO);
+              }}
+            >
+              Sửa số ODO
+            </Button>
+          )}
+          <Button
+            fullWidth
+            variant={odoAiAlert?.odoAiMismatch ? "outlined" : "contained"}
+            startIcon={<CameraAltIcon />}
+            onClick={retakeOdoPhoto}
+          >
+            Chụp lại ảnh ODO
+          </Button>
+          {odoAiAlert?.odoUnreadable && (
+            <Button
+              fullWidth
+              color="warning"
+              onClick={() => {
+                setOdoAiAlert(null);
+                handleSubmit(confirmAbnormalOdo, true);
+              }}
+            >
+              Ảnh đã rõ, vẫn gửi (admin sẽ kiểm tra)
+            </Button>
+          )}
         </DialogActions>
       </Dialog>
 

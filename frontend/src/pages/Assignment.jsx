@@ -21,6 +21,7 @@ import {
   DialogContent,
   DialogActions,
   LinearProgress,
+  Tooltip,
 } from "@mui/material";
 import SearchIcon from "@mui/icons-material/Search";
 
@@ -383,7 +384,9 @@ export default function Assignment({ duAn = DU_AN_GXT }) {
 
     const matchStatus =
       statusFilter === "" ||
-      item.trangThai === statusFilter;
+      (statusFilter === "ODO_CANH_BAO"
+        ? item.odoCanhBao?.length > 0
+        : item.trangThai === statusFilter);
 
     const matchWarehouse =
       warehouseFilter === "" ||
@@ -597,6 +600,10 @@ export default function Assignment({ duAn = DU_AN_GXT }) {
               Hoàn thành
             </MenuItem>
 
+            <MenuItem value="ODO_CANH_BAO">
+              ODO cần kiểm tra
+            </MenuItem>
+
           </TextField>
 
           <TextField
@@ -689,6 +696,19 @@ export default function Assignment({ duAn = DU_AN_GXT }) {
             ).length
           }`}
         />
+
+        {assignments.some((x) => x.odoCanhBao?.length > 0) && (
+          <Chip
+            color="warning"
+            variant={statusFilter === "ODO_CANH_BAO" ? "filled" : "outlined"}
+            label={`ODO cần kiểm tra: ${
+              assignments.filter((x) => x.odoCanhBao?.length > 0).length
+            }`}
+            onClick={() =>
+              setStatusFilter(statusFilter === "ODO_CANH_BAO" ? "" : "ODO_CANH_BAO")
+            }
+          />
+        )}
 
       </Stack>
 
@@ -826,6 +846,24 @@ export default function Assignment({ duAn = DU_AN_GXT }) {
           color="error"
           size="small"
         />
+      )}
+
+      {item.odoCanhBao?.length > 0 && (
+        <Tooltip
+          arrow
+          title={
+            <Box sx={{ whiteSpace: "pre-line" }}>
+              {item.odoCanhBao.map((text) => `• ${text}`).join("\n")}
+            </Box>
+          }
+        >
+          <Chip
+            label="ODO cần kiểm tra"
+            color="warning"
+            size="small"
+            sx={{ mb: 0.5, mr: 0.5 }}
+          />
+        </Tooltip>
       )}
 
       {item.trangThai === "Hoàn thành" && (

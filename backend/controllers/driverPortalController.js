@@ -17,6 +17,7 @@ const { normalizeCots, ktcCots } = require("../utils/scheduleHelpers");
 const { ensureAssignmentColumns } = require("../utils/ensureAssignmentColumns");
 
 const { PHOTO_FIELDS } = require("../middlewares/uploadDriverPhotos");
+const { checkOdoPhoto } = require("../utils/odoAi");
 const { uploadBufferToSupabase } = require("../utils/uploadToSupabase");
 const {
   ensureWarehouses,
@@ -159,6 +160,7 @@ exports.driverCheckIn = async (req, res) => {
       odoCheckIn,
       checkInLatitude,
       checkInLongitude,
+      confirmOdoUnreadable,
     } = req.body;
 
     if (!assignmentBelongsTo(assignment, msnv)) {
@@ -246,6 +248,17 @@ exports.driverCheckIn = async (req, res) => {
 
     const checkInPhotos = resolved.photos;
 
+    // AI đọc số trên ảnh ODO, lệch với số tài nhập thì không cho Check In.
+    const odoAi = await checkOdoPhoto({
+      odo: odoCheck.odo,
+      photoUrl: checkInPhotos?.manOdo,
+      confirmUnreadable: confirmOdoUnreadable,
+      label: "ODO Check In",
+    });
+    if (!odoAi.ok) {
+      return res.status(odoAi.status).json(odoAi.body);
+    }
+
     await assignment.update({
       trangThai: "Đã Check In",
       checkInTime: new Date(),
@@ -255,6 +268,8 @@ exports.driverCheckIn = async (req, res) => {
       checkInDistanceMeters: distance,
       checkInGpsValid: gpsValid,
       checkInPhotos,
+      odoCheckInAi: odoAi.odoAi,
+      odoCheckInMismatch: odoAi.mismatch,
     });
 
     await syncVehicleKmFromOdo(assignment.vehicleId, odoCheckIn).catch((err) =>
@@ -303,6 +318,7 @@ exports.driverCheckOut = async (req, res) => {
       checkOutLatitude,
       checkOutLongitude,
       confirmAbnormalOdo,
+      confirmOdoUnreadable,
     } = req.body;
 
     if (!assignmentBelongsTo(assignment, msnv)) {
@@ -386,6 +402,17 @@ exports.driverCheckOut = async (req, res) => {
 
     const checkOutPhotos = resolved.photos;
 
+    // AI đọc số trên ảnh ODO, lệch với số tài nhập thì không cho Check Out.
+    const odoAi = await checkOdoPhoto({
+      odo: odoCheck.odo,
+      photoUrl: checkOutPhotos?.manOdo,
+      confirmUnreadable: confirmOdoUnreadable,
+      label: "ODO Check Out",
+    });
+    if (!odoAi.ok) {
+      return res.status(odoAi.status).json(odoAi.body);
+    }
+
     await assignment.update({
       trangThai: "Hoàn thành",
       checkOutTime: new Date(),
@@ -395,6 +422,8 @@ exports.driverCheckOut = async (req, res) => {
       checkOutDistanceMeters: distance,
       checkOutGpsValid: gpsValid,
       checkOutPhotos,
+      odoCheckOutAi: odoAi.odoAi,
+      odoCheckOutMismatch: odoAi.mismatch,
       warehouseStatus: "Chờ xác nhận",
     });
 
