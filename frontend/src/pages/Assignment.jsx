@@ -55,18 +55,6 @@ function tripKm(item) {
   return Math.round(end - start);
 }
 
-function cotsOf(item) {
-  let value = item?.cots;
-  if (typeof value === "string") {
-    try {
-      value = JSON.parse(value);
-    } catch {
-      value = null;
-    }
-  }
-  return Array.isArray(value) ? value.filter((cot) => cot?.ma) : [];
-}
-
 export default function Assignment({ duAn = DU_AN_GXT }) {
 
   const user = JSON.parse(
@@ -727,9 +715,6 @@ export default function Assignment({ duAn = DU_AN_GXT }) {
               <TableCell sx={{ whiteSpace: "nowrap" }}>Ngày</TableCell>
               <TableCell sx={{ whiteSpace: "nowrap" }}>Ca</TableCell>
               <TableCell sx={{ whiteSpace: "nowrap" }}>{locationLabel}</TableCell>
-              {!hcm && (
-                <TableCell sx={{ whiteSpace: "nowrap" }}>Cột chạy</TableCell>
-              )}
               <TableCell sx={{ whiteSpace: "nowrap" }}>Biển số</TableCell>
               <TableCell sx={{ whiteSpace: "nowrap" }}>Loại xe</TableCell>
               <TableCell sx={{ whiteSpace: "nowrap" }}>MSNV</TableCell>
@@ -756,13 +741,13 @@ export default function Assignment({ duAn = DU_AN_GXT }) {
           <TableBody>
           {loading && assignments.length === 0 ? (
             <TableRow>
-              <TableCell colSpan={(isAdmin ? 13 : 12) + (hcm ? 0 : 2)} align="center" sx={{ py: 6 }}>
+              <TableCell colSpan={(isAdmin ? 13 : 12) + (hcm ? 0 : 1)} align="center" sx={{ py: 6 }}>
                 <CircularProgress size={28} />
               </TableCell>
             </TableRow>
           ) : filteredAssignments.length === 0 ? (
             <TableRow>
-              <TableCell colSpan={(isAdmin ? 13 : 12) + (hcm ? 0 : 2)} align="center" sx={{ py: 4 }}>
+              <TableCell colSpan={(isAdmin ? 13 : 12) + (hcm ? 0 : 1)} align="center" sx={{ py: 4 }}>
                 Không có phân công trong khoảng đã xem.
               </TableCell>
             </TableRow>
@@ -782,23 +767,6 @@ export default function Assignment({ duAn = DU_AN_GXT }) {
       {hcm ? item.kho : officialKhoName(item.kho)}
     </TableCell>
 
-    {!hcm && (
-      <TableCell sx={{ minWidth: 170 }}>
-        {cotsOf(item).length === 0
-          ? "--"
-          : cotsOf(item).map((cot) => (
-              <Typography
-                key={`${cot.cot}-${cot.ma}`}
-                variant="caption"
-                component="div"
-                sx={{ whiteSpace: "nowrap", color: cot.cot === 1 ? "inherit" : "warning.dark" }}
-              >
-                {cot.ma}
-                {cot.timeIn || cot.timeOut ? ` (${cot.timeIn}–${cot.timeOut})` : ""}
-              </Typography>
-            ))}
-      </TableCell>
-    )}
 
     <TableCell sx={{ whiteSpace: "nowrap" }}>
       {item.Vehicle?.bienSo}
