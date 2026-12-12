@@ -24,6 +24,7 @@ const {
   isTripInProgress,
 } = require("../utils/scheduleHelpers");
 const { hasApprovedLeave } = require("./leaveRequestController");
+const { notifyDrivers, isUpcoming, formatDay } = require("../utils/notify");
 
 const {
   applyWarehouseScope,
@@ -48,6 +49,23 @@ const { ensureAssignmentColumns } = require("../utils/ensureAssignmentColumns");
 const {
   withReadablePhotos,
 } = require("../utils/uploadToSupabase");
+
+async function plateOf(vehicleId) {
+  if (!vehicleId) return "";
+  const vehicle = await Vehicle.findByPk(vehicleId, { attributes: ["bienSo"] });
+  return vehicle?.bienSo || "";
+}
+
+function newScheduleNotice({ driverId, ngay, kho, ca, bienSo, by }) {
+  return {
+    driverId,
+    loai: "LICH",
+    link: "/schedule",
+    tieuDe: `Bạn có lịch mới ngày ${formatDay(ngay)}`,
+    noiDung: `Kho: ${kho} · Xe: ${bienSo || "--"} · ${ca}. Vào mục Lịch để xác nhận.`,
+    createdBy: by,
+  };
+}
 
 // Tài xế đã được duyệt nghỉ ngày đó -> trả câu báo chặn, ngược lại null.
 async function leaveBlockMessage(driverId, ngay) {
@@ -604,6 +622,19 @@ exports.createAssignment = async (req, res) => {
       lichXacNhan: false,
     });
 
+    if (isUpcoming(ngay)) {
+      await notifyDrivers([
+        newScheduleNotice({
+          driverId,
+          ngay,
+          kho,
+          ca,
+          bienSo: await plateOf(vehicleId),
+          by: req.identity?.msnv,
+        }),
+      ]);
+    }
+
     res.status(201).json({
       success: true,
       data: assignment,
@@ -1154,11 +1185,27 @@ exports.updateAssignment = async (req, res) => {
       }
     }
 
+    const before = {
+      ngay: assignmentDateText(assignment.ngay),
+      ca: assignment.ca,
+      kho: assignment.kho,
+      vehicleId: assignment.vehicleId,
+      driverId: assignment.driverId,
+    };
+
     await assignment.update({
       ngay,
       ca,
       kho,
       duAn,
+      vehicleId,
+      driverId,
+    });
+
+    await notifyScheduleUpdate(req, before, {
+      ngay: assignmentDateText(ngay),
+      ca,
+      kho,
       vehicleId,
       driverId,
     });
@@ -1182,6 +1229,67 @@ exports.updateAssignment = async (req, res) => {
 // ==============================
 // Super Admin - Sửa ODO Check In / Check Out
 // ==============================
+// Báo tài xế khi lịch đổi: đổi tài (báo cả tài cũ và tài mới) hoặc đổi
+// ngày / ca / kho / xe.
+async function notifyScheduleUpdate(req, before, after) {
+  const by = req.identity?.msnv;
+  const notices = [];
+
+  if (Number(before.driverId) !== Number(after.driverId)) {
+    if (isUpcoming(before.ngay)) {
+      notices.push({
+        driverId: before.driverId,
+        loai: "LICH",
+        link: "/schedule",
+        tieuDe: `Lịch ngày ${formatDay(before.ngay)} đã chuyển cho tài xế khác`,
+        noiDung: "Bạn không còn chạy chuyến này.",
+        createdBy: by,
+      });
+    }
+    if (isUpcoming(after.ngay)) {
+      notices.push(
+        newScheduleNotice({
+          driverId: after.driverId,
+          ngay: after.ngay,
+          kho: after.kho,
+          ca: after.ca,
+          bienSo: await plateOf(after.vehicleId),
+          by,
+        })
+      );
+    }
+    return notifyDrivers(notices);
+  }
+
+  if (!isUpcoming(before.ngay) && !isUpcoming(after.ngay)) return;
+
+  const lines = [];
+  if (before.ngay !== after.ngay) {
+    lines.push(`Ngày: ${formatDay(before.ngay)} → ${formatDay(after.ngay)}`);
+  }
+  if (before.ca !== after.ca) lines.push(`Ca: ${before.ca} → ${after.ca}`);
+  if (before.kho !== after.kho) lines.push(`Kho: ${before.kho} → ${after.kho}`);
+  if (Number(before.vehicleId) !== Number(after.vehicleId)) {
+    const [oldPlate, newPlate] = await Promise.all([
+      plateOf(before.vehicleId),
+      plateOf(after.vehicleId),
+    ]);
+    lines.push(`Xe: ${oldPlate || "--"} → ${newPlate || "--"}`);
+  }
+  if (!lines.length) return;
+
+  return notifyDrivers([
+    {
+      driverId: after.driverId,
+      loai: "LICH",
+      link: "/schedule",
+      tieuDe: `Lịch ngày ${formatDay(before.ngay)} đã thay đổi`,
+      noiDung: lines.join("\n"),
+      createdBy: by,
+    },
+  ]);
+}
+
 exports.updateAssignmentOdo = async (req, res) => {
   try {
     if (req.user?.quyen !== "SUPER_ADMIN") {
@@ -1333,7 +1441,26 @@ exports.deleteAssignment = async (req, res) => {
 
     if (denyIfOutOfScope(req, res, assignment)) return;
 
+    const removed = {
+      driverId: assignment.driverId,
+      ngay: assignment.ngay,
+      trangThai: assignment.trangThai,
+    };
+
     await assignment.destroy();
+
+    if (removed.trangThai === "Chưa thực hiện" && isUpcoming(removed.ngay)) {
+      await notifyDrivers([
+        {
+          driverId: removed.driverId,
+          loai: "LICH",
+          link: "/schedule",
+          tieuDe: `Lịch ngày ${formatDay(removed.ngay)} đã bị hủy`,
+          noiDung: "Admin đã hủy phân công này.",
+          createdBy: req.identity?.msnv,
+        },
+      ]);
+    }
 
     res.json({
       success: true,

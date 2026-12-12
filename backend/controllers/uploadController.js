@@ -31,6 +31,7 @@ const {
   caFromCots,
 } = require("../utils/scheduleHelpers");
 const { normalizeCa } = require("../utils/shiftHelpers");
+const { notifyDrivers, isUpcoming, formatDay } = require("../utils/notify");
 
 function cell(row, ...names) {
   const keys = Object.keys(row || {});
@@ -360,6 +361,7 @@ exports.importExcel = async (req, res) => {
 
     let success = 0;
     let updated = 0;
+    const notices = [];
     let errors = [];
     const toCreate = [];
 
@@ -507,6 +509,18 @@ exports.importExcel = async (req, res) => {
           }
           await old.update(patch);
           updated++;
+          if (isUpcoming(ngay)) {
+            notices.push({
+              driverId: driver.id,
+              loai: "LICH",
+              link: "/schedule",
+              tieuDe: `Lịch ngày ${formatDay(ngay)} đã thay đổi`,
+              noiDung: needsLichConfirm
+                ? "Các cột chạy đã được cập nhật. Vào mục Lịch để xác nhận lại."
+                : "Các cột chạy đã được cập nhật.",
+              createdBy: req.identity?.msnv,
+            });
+          }
         }
         continue;
       }
@@ -540,12 +554,25 @@ exports.importExcel = async (req, res) => {
         lichXacNhan: !needsLichConfirm,
       });
 
+      if (isUpcoming(ngay)) {
+        notices.push({
+          driverId: driver.id,
+          loai: "LICH",
+          link: "/schedule",
+          tieuDe: `Bạn có lịch mới ngày ${formatDay(ngay)}`,
+          noiDung: `Kho: ${kho} · Xe: ${bienSo} · ${ca}. Vào mục Lịch để xác nhận.`,
+          createdBy: req.identity?.msnv,
+        });
+      }
+
       success++;
     }
 
     if (toCreate.length) {
       await Assignment.bulkCreate(toCreate);
     }
+
+    await notifyDrivers(notices);
 
     res.json({
       success: true,

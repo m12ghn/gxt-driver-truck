@@ -35,6 +35,7 @@ import ManageAccountsIcon from "@mui/icons-material/ManageAccounts";
 import MapIcon from "@mui/icons-material/Map";
 import WarehouseIcon from "@mui/icons-material/Warehouse";
 import EventBusyIcon from "@mui/icons-material/EventBusy";
+import CampaignIcon from "@mui/icons-material/Campaign";
 import LightModeIcon from "@mui/icons-material/LightMode";
 import DarkModeIcon from "@mui/icons-material/DarkMode";
 
@@ -161,6 +162,12 @@ export default function MainLayout() {
       path: "/leave-requests",
       roles: ["SUPER_ADMIN", "ADMIN"],
       badge: pendingLeaves,
+    },
+    {
+      text: "Thông báo tài xế",
+      icon: <CampaignIcon />,
+      path: "/driver-notifications",
+      roles: ["SUPER_ADMIN"],
     },
     {
       text: "Check In",

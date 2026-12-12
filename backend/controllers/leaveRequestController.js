@@ -10,6 +10,7 @@ const {
   findDriversByMsnv,
 } = require("../utils/assignmentHelpers");
 const { ensureLeaveRequestsTable } = require("../utils/ensureLeaveRequestsTable");
+const { notifyDriver, formatDay } = require("../utils/notify");
 
 async function resolveDriver(msnv) {
   const drivers = await findDriversByMsnv(msnv);
@@ -224,6 +225,21 @@ exports.reviewLeaveRequest = async (req, res) => {
     item.reviewedBy = req.identity?.msnv || req.user?.msnv || "";
     item.reviewedAt = new Date();
     await item.save();
+
+    const day = formatDay(item.ngay);
+    await notifyDriver(item.driverId, {
+      loai: "NGHI_PHEP",
+      link: "/leave",
+      tieuDe: approve
+        ? changed
+          ? `Đơn nghỉ ngày ${day} đã được duyệt lại`
+          : `Đơn nghỉ ngày ${day} đã được duyệt`
+        : changed
+          ? `Đơn nghỉ ngày ${day} đã bị hủy duyệt`
+          : `Đơn nghỉ ngày ${day} không được duyệt`,
+      noiDung: item.lyDoAdmin ? `Phản hồi của admin: ${item.lyDoAdmin}` : null,
+      createdBy: item.reviewedBy,
+    });
 
     res.json({
       success: true,

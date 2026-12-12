@@ -15,6 +15,7 @@ import RefreshIcon from "@mui/icons-material/Refresh";
 
 import { getMyLeaveRequests, createLeaveRequest } from "../api/scheduleApi";
 import BottomNav from "../components/BottomNav";
+import NotificationBell from "../components/NotificationBell";
 
 const TEAL = "#0F9B94";
 
@@ -100,9 +101,12 @@ export default function Leave() {
           </Typography>
         </Box>
 
-        <IconButton onClick={load}>
-          <RefreshIcon />
-        </IconButton>
+        <Box>
+          <NotificationBell />
+          <IconButton onClick={load}>
+            <RefreshIcon />
+          </IconButton>
+        </Box>
       </Box>
 
       <Paper component="form" onSubmit={handleSubmit} sx={{ p: 2, borderRadius: 3, mb: 2 }}>

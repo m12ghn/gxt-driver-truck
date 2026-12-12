@@ -15,6 +15,7 @@ import GpsMap from "./pages/GpsMap";
 import Warehouse from "./pages/Warehouse";
 import User from "./pages/User";
 import LeaveRequests from "./pages/LeaveRequests";
+import DriverNotifications from "./pages/DriverNotifications";
 import Forbidden from "./pages/Forbidden";
 import { DU_AN_GXT, DU_AN_VUNG_HCM } from "./constants/projects";
 
@@ -121,6 +122,19 @@ export default function App() {
               ]}
             >
               <LeaveRequests />
+            </PrivateRoute>
+          }
+        />
+
+        <Route
+          path="/driver-notifications"
+          element={
+            <PrivateRoute
+              roles={[
+                "SUPER_ADMIN",
+              ]}
+            >
+              <DriverNotifications />
             </PrivateRoute>
           }
         />

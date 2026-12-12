@@ -1,0 +1,56 @@
+const { Notification, NotificationRead } = require("../models/Notification");
+const { vietnamToday, assignmentDateText } = require("./assignmentHelpers");
+
+let ensured = false;
+
+async function ensureNotificationTables() {
+  if (ensured) return;
+  await Notification.sync();
+  await NotificationRead.sync();
+  ensured = true;
+}
+
+function formatDay(ngay) {
+  const [y, m, d] = assignmentDateText(ngay).split("-");
+  return d ? `${d}/${m}/${y}` : String(ngay || "");
+}
+
+// Gửi thông báo cho 1 hoặc nhiều tài xế. Không bao giờ làm hỏng thao tác
+// chính: lỗi chỉ ghi log.
+async function notifyDrivers(items) {
+  const rows = (items || []).filter((item) => item && item.driverId && item.tieuDe);
+  if (!rows.length) return;
+  try {
+    await ensureNotificationTables();
+    await Notification.bulkCreate(
+      rows.map((item) => ({
+        driverId: item.driverId,
+        loai: item.loai || "CHUNG",
+        tieuDe: String(item.tieuDe).slice(0, 250),
+        noiDung: item.noiDung || null,
+        link: item.link || null,
+        createdBy: item.createdBy || null,
+      }))
+    );
+  } catch (err) {
+    console.error("notifyDrivers:", err.message);
+  }
+}
+
+function notifyDriver(driverId, item) {
+  return notifyDrivers([{ ...item, driverId }]);
+}
+
+// Chỉ báo lịch của hôm nay trở đi (sửa lịch ngày đã qua thì tài không cần biết).
+function isUpcoming(ngay) {
+  const day = assignmentDateText(ngay);
+  return Boolean(day) && day >= vietnamToday();
+}
+
+module.exports = {
+  ensureNotificationTables,
+  notifyDrivers,
+  notifyDriver,
+  isUpcoming,
+  formatDay,
+};

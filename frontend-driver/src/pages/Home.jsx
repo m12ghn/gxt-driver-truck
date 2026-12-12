@@ -18,6 +18,7 @@ import DirectionsIcon from "@mui/icons-material/Directions";
 
 import { getTodayAssignment } from "../api/assignmentApi";
 import BottomNav from "../components/BottomNav";
+import NotificationBell from "../components/NotificationBell";
 import CotList from "../components/CotList";
 import {
   directionsLabel,
@@ -149,6 +150,8 @@ export default function Home() {
         </Box>
 
         <Box>
+          <NotificationBell />
+
           <IconButton onClick={loadAssignment}>
             <RefreshIcon />
           </IconButton>

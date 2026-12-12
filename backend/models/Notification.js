@@ -1,0 +1,67 @@
+const { DataTypes } = require("sequelize");
+const sequelize = require("../database/database");
+
+// Thông báo cho tài xế.
+// driverId = null -> thông báo chung gửi toàn bộ tài xế (admin soạn).
+const Notification = sequelize.define(
+  "Notification",
+  {
+    driverId: {
+      type: DataTypes.INTEGER,
+      allowNull: true,
+    },
+
+    // "NGHI_PHEP" | "LICH" | "CHUNG"
+    loai: {
+      type: DataTypes.STRING,
+      allowNull: false,
+      defaultValue: "CHUNG",
+    },
+
+    tieuDe: {
+      type: DataTypes.STRING,
+      allowNull: false,
+    },
+
+    noiDung: {
+      type: DataTypes.TEXT,
+      allowNull: true,
+    },
+
+    // Trang trong app tài xế mở khi bấm vào thông báo (vd "/leave", "/schedule")
+    link: {
+      type: DataTypes.STRING,
+      allowNull: true,
+    },
+
+    createdBy: {
+      type: DataTypes.STRING,
+      allowNull: true,
+    },
+  },
+  {
+    indexes: [{ fields: ["driverId", "createdAt"] }],
+  }
+);
+
+// Tài xế nào đã đọc thông báo nào (dùng chung cho thông báo riêng và chung).
+const NotificationRead = sequelize.define(
+  "NotificationRead",
+  {
+    notificationId: {
+      type: DataTypes.INTEGER,
+      allowNull: false,
+    },
+
+    driverId: {
+      type: DataTypes.INTEGER,
+      allowNull: false,
+    },
+  },
+  {
+    updatedAt: false,
+    indexes: [{ unique: true, fields: ["notificationId", "driverId"] }],
+  }
+);
+
+module.exports = { Notification, NotificationRead };

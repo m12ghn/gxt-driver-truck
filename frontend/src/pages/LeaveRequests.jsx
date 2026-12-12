@@ -129,6 +129,7 @@ export default function LeaveRequests() {
             label="Trạng thái"
             value={statusFilter}
             onChange={(e) => setStatusFilter(e.target.value)}
+            slotProps={{ select: { displayEmpty: true }, inputLabel: { shrink: true } }}
             sx={{ minWidth: 180 }}
           >
             <MenuItem value="">Tất cả</MenuItem>

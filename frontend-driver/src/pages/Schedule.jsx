@@ -15,6 +15,7 @@ import CheckCircleIcon from "@mui/icons-material/CheckCircle";
 
 import { getSchedule, confirmLich } from "../api/scheduleApi";
 import BottomNav from "../components/BottomNav";
+import NotificationBell from "../components/NotificationBell";
 import CotList from "../components/CotList";
 
 const TEAL = "#0F9B94";
@@ -115,9 +116,12 @@ export default function Schedule() {
           </Typography>
         </Box>
 
-        <IconButton onClick={load}>
-          <RefreshIcon />
-        </IconButton>
+        <Box>
+          <NotificationBell />
+          <IconButton onClick={load}>
+            <RefreshIcon />
+          </IconButton>
+        </Box>
       </Box>
 
       {pending > 0 && !loading && (

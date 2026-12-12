@@ -18,6 +18,7 @@ import LogoutIcon from "@mui/icons-material/Logout";
 
 import { getAssignmentHistory } from "../api/assignmentApi";
 import BottomNav from "../components/BottomNav";
+import NotificationBell from "../components/NotificationBell";
 import {
   getCheckInStatus,
   getCheckOutStatus,
@@ -379,9 +380,12 @@ export default function History() {
           </Typography>
         </Box>
 
-        <IconButton onClick={loadHistory} sx={{ color: TEAL }}>
-          <RefreshIcon />
-        </IconButton>
+        <Box>
+          <NotificationBell />
+          <IconButton onClick={loadHistory} sx={{ color: TEAL }}>
+            <RefreshIcon />
+          </IconButton>
+        </Box>
       </Box>
 
       <Paper
