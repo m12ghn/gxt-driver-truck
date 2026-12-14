@@ -52,6 +52,7 @@ export default function LeaveRequests() {
   const [loading, setLoading] = useState(true);
   const [statusFilter, setStatusFilter] = useState("Chờ duyệt");
   const [sortDir, setSortDir] = useState("asc"); // sắp xếp theo ngày nghỉ
+  const [dayFilter, setDayFilter] = useState(""); // "YYYY-MM-DD", rỗng = mọi ngày
   const [review, setReview] = useState(null); // { item, duyet }
   const [lyDoAdmin, setLyDoAdmin] = useState("");
   const [saving, setSaving] = useState(false);
@@ -101,7 +102,9 @@ export default function LeaveRequests() {
   }
 
   // Sắp theo ngày nghỉ; cùng ngày thì yêu cầu gửi trước đứng trước.
-  const sortedItems = [...items].sort((a, b) => {
+  const sortedItems = items
+    .filter((item) => !dayFilter || String(item.ngay || "").slice(0, 10) === dayFilter)
+    .sort((a, b) => {
     const byDay = String(a.ngay || "").localeCompare(String(b.ngay || ""));
     if (byDay) return sortDir === "asc" ? byDay : -byDay;
     return String(a.createdAt || "").localeCompare(String(b.createdAt || ""));
@@ -137,6 +140,22 @@ export default function LeaveRequests() {
             <MenuItem value="Đã duyệt">Đã duyệt</MenuItem>
             <MenuItem value="Không duyệt">Không duyệt</MenuItem>
           </TextField>
+
+          <TextField
+            type="date"
+            size="small"
+            label="Ngày nghỉ"
+            value={dayFilter}
+            onChange={(e) => setDayFilter(e.target.value)}
+            slotProps={{ inputLabel: { shrink: true } }}
+            sx={{ width: 170 }}
+          />
+
+          {dayFilter && (
+            <Button size="small" onClick={() => setDayFilter("")}>
+              Mọi ngày
+            </Button>
+          )}
 
           <Button variant="outlined" onClick={() => load()}>
             Tải lại
@@ -177,10 +196,12 @@ export default function LeaveRequests() {
                     <CircularProgress size={28} />
                   </TableCell>
                 </TableRow>
-              ) : items.length === 0 ? (
+              ) : sortedItems.length === 0 ? (
                 <TableRow>
                   <TableCell colSpan={10} align="center" sx={{ py: 4 }}>
-                    Không có yêu cầu nghỉ phép.
+                    {dayFilter
+                      ? `Không có yêu cầu nghỉ phép ngày ${formatDay(dayFilter)}.`
+                      : "Không có yêu cầu nghỉ phép."}
                   </TableCell>
                 </TableRow>
               ) : (
