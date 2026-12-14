@@ -52,7 +52,9 @@ export default function LeaveRequests() {
   const [loading, setLoading] = useState(true);
   const [statusFilter, setStatusFilter] = useState("Chờ duyệt");
   const [sortDir, setSortDir] = useState("asc"); // sắp xếp theo ngày nghỉ
-  const [dayFilter, setDayFilter] = useState(""); // "YYYY-MM-DD", rỗng = mọi ngày
+  // Lọc ngày nghỉ "YYYY-MM-DD"; bỏ trống = không giới hạn phía đó
+  const [fromDay, setFromDay] = useState("");
+  const [toDay, setToDay] = useState("");
   const [review, setReview] = useState(null); // { item, duyet }
   const [lyDoAdmin, setLyDoAdmin] = useState("");
   const [saving, setSaving] = useState(false);
@@ -103,7 +105,10 @@ export default function LeaveRequests() {
 
   // Sắp theo ngày nghỉ; cùng ngày thì yêu cầu gửi trước đứng trước.
   const sortedItems = items
-    .filter((item) => !dayFilter || String(item.ngay || "").slice(0, 10) === dayFilter)
+    .filter((item) => {
+      const day = String(item.ngay || "").slice(0, 10);
+      return (!fromDay || day >= fromDay) && (!toDay || day <= toDay);
+    })
     .sort((a, b) => {
     const byDay = String(a.ngay || "").localeCompare(String(b.ngay || ""));
     if (byDay) return sortDir === "asc" ? byDay : -byDay;
@@ -125,7 +130,7 @@ export default function LeaveRequests() {
           Nghỉ phép tài xế
         </Typography>
 
-        <Stack direction="row" gap={1.5} alignItems="center">
+        <Stack direction="row" gap={1.5} alignItems="center" flexWrap="wrap">
           <TextField
             select
             size="small"
@@ -144,15 +149,39 @@ export default function LeaveRequests() {
           <TextField
             type="date"
             size="small"
-            label="Ngày nghỉ"
-            value={dayFilter}
-            onChange={(e) => setDayFilter(e.target.value)}
+            label="Nghỉ từ ngày"
+            value={fromDay}
+            onChange={(e) => {
+              const value = e.target.value;
+              setFromDay(value);
+              if (value && toDay && toDay < value) setToDay(value);
+            }}
             slotProps={{ inputLabel: { shrink: true } }}
             sx={{ width: 170 }}
           />
 
-          {dayFilter && (
-            <Button size="small" onClick={() => setDayFilter("")}>
+          <TextField
+            type="date"
+            size="small"
+            label="Đến ngày"
+            value={toDay}
+            onChange={(e) => {
+              const value = e.target.value;
+              setToDay(value);
+              if (value && fromDay && fromDay > value) setFromDay(value);
+            }}
+            slotProps={{ inputLabel: { shrink: true }, htmlInput: { min: fromDay || undefined } }}
+            sx={{ width: 170 }}
+          />
+
+          {(fromDay || toDay) && (
+            <Button
+              size="small"
+              onClick={() => {
+                setFromDay("");
+                setToDay("");
+              }}
+            >
               Mọi ngày
             </Button>
           )}
@@ -199,8 +228,16 @@ export default function LeaveRequests() {
               ) : sortedItems.length === 0 ? (
                 <TableRow>
                   <TableCell colSpan={10} align="center" sx={{ py: 4 }}>
-                    {dayFilter
-                      ? `Không có yêu cầu nghỉ phép ngày ${formatDay(dayFilter)}.`
+                    {fromDay || toDay
+                      ? `Không có yêu cầu nghỉ phép ${
+                          fromDay && toDay
+                            ? fromDay === toDay
+                              ? `ngày ${formatDay(fromDay)}`
+                              : `từ ${formatDay(fromDay)} đến ${formatDay(toDay)}`
+                            : fromDay
+                              ? `từ ngày ${formatDay(fromDay)}`
+                              : `đến ngày ${formatDay(toDay)}`
+                        }.`
                       : "Không có yêu cầu nghỉ phép."}
                   </TableCell>
                 </TableRow>
