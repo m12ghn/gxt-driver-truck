@@ -23,6 +23,8 @@ import {
   TableSortLabel,
 } from "@mui/material";
 
+import SearchIcon from "@mui/icons-material/Search";
+
 import { getLeaveRequests, reviewLeaveRequest } from "../api/leaveRequestApi";
 
 const STATUS_COLOR = {
@@ -53,8 +55,25 @@ export default function LeaveRequests() {
   const [statusFilter, setStatusFilter] = useState("Chờ duyệt");
   const [sortDir, setSortDir] = useState("asc"); // sắp xếp theo ngày nghỉ
   // Lọc ngày nghỉ "YYYY-MM-DD"; bỏ trống = không giới hạn phía đó
+  // fromDay/toDay: khoảng đang áp dụng; draftFrom/draftTo: đang chọn trên ô,
+  // chỉ áp dụng khi bấm "Xem".
   const [fromDay, setFromDay] = useState("");
   const [toDay, setToDay] = useState("");
+  const [draftFrom, setDraftFrom] = useState("");
+  const [draftTo, setDraftTo] = useState("");
+  const draftChanged = draftFrom !== fromDay || draftTo !== toDay;
+
+  function applyDays() {
+    setFromDay(draftFrom);
+    setToDay(draftTo);
+  }
+
+  function clearDays() {
+    setDraftFrom("");
+    setDraftTo("");
+    setFromDay("");
+    setToDay("");
+  }
   const [review, setReview] = useState(null); // { item, duyet }
   const [lyDoAdmin, setLyDoAdmin] = useState("");
   const [saving, setSaving] = useState(false);
@@ -150,12 +169,13 @@ export default function LeaveRequests() {
             type="date"
             size="small"
             label="Nghỉ từ ngày"
-            value={fromDay}
+            value={draftFrom}
             onChange={(e) => {
               const value = e.target.value;
-              setFromDay(value);
-              if (value && toDay && toDay < value) setToDay(value);
+              setDraftFrom(value);
+              if (value && draftTo && draftTo < value) setDraftTo(value);
             }}
+            onKeyDown={(e) => e.key === "Enter" && applyDays()}
             slotProps={{ inputLabel: { shrink: true } }}
             sx={{ width: 170 }}
           />
@@ -164,24 +184,28 @@ export default function LeaveRequests() {
             type="date"
             size="small"
             label="Đến ngày"
-            value={toDay}
+            value={draftTo}
             onChange={(e) => {
               const value = e.target.value;
-              setToDay(value);
-              if (value && fromDay && fromDay > value) setFromDay(value);
+              setDraftTo(value);
+              if (value && draftFrom && draftFrom > value) setDraftFrom(value);
             }}
-            slotProps={{ inputLabel: { shrink: true }, htmlInput: { min: fromDay || undefined } }}
+            onKeyDown={(e) => e.key === "Enter" && applyDays()}
+            slotProps={{ inputLabel: { shrink: true }, htmlInput: { min: draftFrom || undefined } }}
             sx={{ width: 170 }}
           />
 
-          {(fromDay || toDay) && (
-            <Button
-              size="small"
-              onClick={() => {
-                setFromDay("");
-                setToDay("");
-              }}
-            >
+          <Button
+            variant="contained"
+            startIcon={<SearchIcon />}
+            onClick={applyDays}
+            disabled={!draftChanged}
+          >
+            Xem
+          </Button>
+
+          {(fromDay || toDay || draftFrom || draftTo) && (
+            <Button size="small" onClick={clearDays}>
               Mọi ngày
             </Button>
           )}
