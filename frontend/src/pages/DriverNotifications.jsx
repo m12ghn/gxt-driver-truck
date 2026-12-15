@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   Box,
   Typography,
@@ -14,9 +14,71 @@ import {
   Stack,
   TextField,
   Alert,
+  IconButton,
 } from "@mui/material";
+import CloseIcon from "@mui/icons-material/Close";
+import AddPhotoAlternateIcon from "@mui/icons-material/AddPhotoAlternate";
 
-import { getBroadcasts, createBroadcast, deleteBroadcast } from "../api/notificationApi";
+import {
+  getBroadcasts,
+  createBroadcast,
+  deleteBroadcast,
+  uploadBroadcastImage,
+} from "../api/notificationApi";
+import LinkifiedText from "../components/LinkifiedText";
+
+const MAX_IMAGES = 6;
+
+function ImageThumbs({ urls, size = 72, onRemove }) {
+  if (!urls?.length) return null;
+  return (
+    <Stack direction="row" gap={1} flexWrap="wrap">
+      {urls.map((url, index) => (
+        <Box key={url} sx={{ position: "relative" }}>
+          <Box
+            component="a"
+            href={url}
+            target="_blank"
+            rel="noopener noreferrer"
+            sx={{ display: "block" }}
+          >
+            <Box
+              component="img"
+              src={url}
+              alt={`Ảnh ${index + 1}`}
+              sx={{
+                width: size,
+                height: size,
+                objectFit: "cover",
+                borderRadius: 1.5,
+                border: "1px solid",
+                borderColor: "divider",
+                display: "block",
+              }}
+            />
+          </Box>
+          {onRemove && (
+            <IconButton
+              size="small"
+              onClick={() => onRemove(url)}
+              sx={{
+                position: "absolute",
+                top: -8,
+                right: -8,
+                bgcolor: "background.paper",
+                boxShadow: 1,
+                p: 0.25,
+                "&:hover": { bgcolor: "background.paper" },
+              }}
+            >
+              <CloseIcon sx={{ fontSize: 16 }} />
+            </IconButton>
+          )}
+        </Box>
+      ))}
+    </Stack>
+  );
+}
 
 function formatDateTime(value) {
   if (!value) return "--";
@@ -36,6 +98,53 @@ export default function DriverNotifications() {
   const [noiDung, setNoiDung] = useState("");
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState(null); // { type, text }
+  const [images, setImages] = useState([]); // URL ảnh đã tải lên
+  const [uploading, setUploading] = useState(0); // số ảnh đang tải
+  const fileInputRef = useRef(null);
+
+  async function addImageFiles(files) {
+    const list = [...files].filter((file) => file.type.startsWith("image/"));
+    if (!list.length) return;
+
+    const room = MAX_IMAGES - images.length - uploading;
+    if (room <= 0) {
+      setMessage({ type: "error", text: `Tối đa ${MAX_IMAGES} hình cho một thông báo.` });
+      return;
+    }
+
+    const batch = list.slice(0, room);
+    setMessage(
+      list.length > room
+        ? { type: "warning", text: `Chỉ thêm được ${room} hình nữa (tối đa ${MAX_IMAGES}).` }
+        : null
+    );
+    setUploading((count) => count + batch.length);
+
+    await Promise.all(
+      batch.map(async (file) => {
+        try {
+          const url = await uploadBroadcastImage(file);
+          setImages((prev) => [...prev, url]);
+        } catch (err) {
+          setMessage({
+            type: "error",
+            text: err.response?.data?.message || "Tải hình lên không thành công.",
+          });
+        } finally {
+          setUploading((count) => count - 1);
+        }
+      })
+    );
+  }
+
+  function handlePaste(event) {
+    const files = [...(event.clipboardData?.files || [])].filter((file) =>
+      file.type.startsWith("image/")
+    );
+    if (!files.length) return; // dán chữ -> để ô nhập xử lý bình thường
+    event.preventDefault();
+    addImageFiles(files);
+  }
 
   useEffect(() => {
     load();
@@ -60,14 +169,19 @@ export default function DriverNotifications() {
       setMessage({ type: "error", text: "Nhập tiêu đề thông báo." });
       return;
     }
+    if (uploading > 0) {
+      setMessage({ type: "warning", text: "Đợi tải hình xong rồi gửi." });
+      return;
+    }
     if (!window.confirm("Gửi thông báo này cho TẤT CẢ tài xế?")) return;
 
     setSaving(true);
     setMessage(null);
     try {
-      await createBroadcast({ tieuDe: tieuDe.trim(), noiDung: noiDung.trim() });
+      await createBroadcast({ tieuDe: tieuDe.trim(), noiDung: noiDung.trim(), hinhAnh: images });
       setTieuDe("");
       setNoiDung("");
+      setImages([]);
       setMessage({ type: "success", text: "Đã gửi. Tài xế sẽ thấy popup khi mở app." });
       load();
     } catch (err) {
@@ -95,7 +209,12 @@ export default function DriverNotifications() {
         Thông báo tài xế
       </Typography>
 
-      <Paper component="form" onSubmit={handleSend} sx={{ p: 2, mb: 2, flexShrink: 0 }}>
+      <Paper
+        component="form"
+        onSubmit={handleSend}
+        onPaste={handlePaste}
+        sx={{ p: 2, mb: 2, flexShrink: 0 }}
+      >
         <Typography fontWeight={600} mb={1.5}>
           Soạn thông báo gửi toàn bộ tài xế
         </Typography>
@@ -115,13 +234,54 @@ export default function DriverNotifications() {
             minRows={3}
             value={noiDung}
             onChange={(e) => setNoiDung(e.target.value)}
+            helperText="Có thể dán link (https://...), tài xế bấm vào được. Dán hình (Ctrl + V) vào khung này để đính kèm."
             fullWidth
+          />
+
+          <Stack direction="row" gap={1.5} alignItems="center" flexWrap="wrap">
+            <Button
+              variant="outlined"
+              startIcon={<AddPhotoAlternateIcon />}
+              onClick={() => fileInputRef.current?.click()}
+              disabled={images.length + uploading >= MAX_IMAGES}
+            >
+              Thêm hình
+            </Button>
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept="image/*"
+              multiple
+              hidden
+              onChange={(e) => {
+                addImageFiles(e.target.files || []);
+                e.target.value = "";
+              }}
+            />
+            {uploading > 0 && (
+              <Stack direction="row" gap={1} alignItems="center">
+                <CircularProgress size={18} />
+                <Typography variant="body2" color="text.secondary">
+                  Đang tải {uploading} hình...
+                </Typography>
+              </Stack>
+            )}
+            {images.length > 0 && (
+              <Typography variant="body2" color="text.secondary">
+                {images.length}/{MAX_IMAGES} hình
+              </Typography>
+            )}
+          </Stack>
+
+          <ImageThumbs
+            urls={images}
+            onRemove={(url) => setImages((prev) => prev.filter((item) => item !== url))}
           />
 
           {message && <Alert severity={message.type}>{message.text}</Alert>}
 
           <Box>
-            <Button type="submit" variant="contained" disabled={saving}>
+            <Button type="submit" variant="contained" disabled={saving || uploading > 0}>
               {saving ? "Đang gửi..." : "Gửi cho tất cả tài xế"}
             </Button>
           </Box>
@@ -163,7 +323,14 @@ export default function DriverNotifications() {
                   <TableRow key={item.id} hover>
                     <TableCell sx={{ whiteSpace: "nowrap" }}>{formatDateTime(item.createdAt)}</TableCell>
                     <TableCell sx={{ fontWeight: 600 }}>{item.tieuDe}</TableCell>
-                    <TableCell sx={{ maxWidth: 360, whiteSpace: "pre-line" }}>{item.noiDung || "--"}</TableCell>
+                    <TableCell sx={{ maxWidth: 360, whiteSpace: "pre-line" }}>
+                      {item.noiDung ? <LinkifiedText text={item.noiDung} /> : !item.hinhAnh?.length && "--"}
+                      {item.hinhAnh?.length > 0 && (
+                        <Box mt={item.noiDung ? 1 : 0}>
+                          <ImageThumbs urls={item.hinhAnh} size={48} />
+                        </Box>
+                      )}
+                    </TableCell>
                     <TableCell sx={{ whiteSpace: "nowrap" }}>{item.createdBy || "--"}</TableCell>
                     <TableCell align="center">{item.soDaDoc} tài xế</TableCell>
                     <TableCell align="center">

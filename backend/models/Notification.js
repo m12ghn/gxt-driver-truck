@@ -28,6 +28,26 @@ const Notification = sequelize.define(
       allowNull: true,
     },
 
+    // Ảnh đính kèm: mảng URL (lưu dạng JSON)
+    hinhAnh: {
+      type: DataTypes.TEXT,
+      allowNull: true,
+      get() {
+        const raw = this.getDataValue("hinhAnh");
+        if (!raw) return [];
+        try {
+          const list = JSON.parse(raw);
+          return Array.isArray(list) ? list : [];
+        } catch {
+          return [];
+        }
+      },
+      set(value) {
+        const list = Array.isArray(value) ? value.filter(Boolean) : [];
+        this.setDataValue("hinhAnh", list.length ? JSON.stringify(list) : null);
+      },
+    },
+
     // Trang trong app tài xế mở khi bấm vào thông báo (vd "/leave", "/schedule")
     link: {
       type: DataTypes.STRING,

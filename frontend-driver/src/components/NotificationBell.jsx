@@ -17,6 +17,9 @@ import NotificationsIcon from "@mui/icons-material/Notifications";
 import EventNoteIcon from "@mui/icons-material/EventNote";
 import BeachAccessIcon from "@mui/icons-material/BeachAccess";
 import CampaignIcon from "@mui/icons-material/Campaign";
+import CloseIcon from "@mui/icons-material/Close";
+
+import LinkifiedText from "./LinkifiedText";
 
 import {
   getMyNotifications,
@@ -57,7 +60,7 @@ function rememberShown(ids) {
   sessionStorage.setItem(SHOWN_KEY, JSON.stringify([...all].slice(-200)));
 }
 
-function NotificationItem({ item, onOpen }) {
+function NotificationItem({ item, onOpen, onViewImage }) {
   return (
     <Box
       onClick={() => onOpen(item)}
@@ -77,8 +80,34 @@ function NotificationItem({ item, onOpen }) {
         <Typography fontWeight={item.daDoc ? 500 : 700}>{item.tieuDe}</Typography>
         {item.noiDung && (
           <Typography variant="body2" color="text.secondary" sx={{ whiteSpace: "pre-line", mt: 0.25 }}>
-            {item.noiDung}
+            <LinkifiedText text={item.noiDung} />
           </Typography>
+        )}
+        {item.hinhAnh?.length > 0 && (
+          <Box sx={{ display: "flex", flexWrap: "wrap", gap: 0.75, mt: 1 }}>
+            {item.hinhAnh.map((url, index) => (
+              <Box
+                key={url}
+                component="img"
+                src={url}
+                alt={`Hình ${index + 1}`}
+                loading="lazy"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onViewImage?.(url);
+                }}
+                sx={{
+                  width: item.hinhAnh.length === 1 ? "100%" : 96,
+                  maxHeight: item.hinhAnh.length === 1 ? 260 : 96,
+                  height: item.hinhAnh.length === 1 ? "auto" : 96,
+                  objectFit: "cover",
+                  borderRadius: 1.5,
+                  border: "1px solid #e5e7eb",
+                  cursor: "zoom-in",
+                }}
+              />
+            ))}
+          </Box>
         )}
         <Typography variant="caption" color="text.secondary">
           {formatTime(item.createdAt)}
@@ -97,6 +126,7 @@ export default function NotificationBell() {
   const [items, setItems] = useState([]);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [popupItems, setPopupItems] = useState([]);
+  const [viewImage, setViewImage] = useState(null);
 
   const load = useCallback(async () => {
     if (!msnv) return;
@@ -181,7 +211,7 @@ export default function NotificationBell() {
           )}
 
           {items.map((item) => (
-            <NotificationItem key={item.id} item={item} onOpen={openItem} />
+            <NotificationItem key={item.id} item={item} onOpen={openItem} onViewImage={setViewImage} />
           ))}
         </Box>
       </Drawer>
@@ -194,7 +224,7 @@ export default function NotificationBell() {
         </DialogTitle>
         <DialogContent>
           {popupItems.slice(0, 5).map((item) => (
-            <NotificationItem key={item.id} item={item} onOpen={openItem} />
+            <NotificationItem key={item.id} item={item} onOpen={openItem} onViewImage={setViewImage} />
           ))}
           {popupItems.length > 5 && (
             <Typography variant="body2" color="text.secondary">
@@ -207,6 +237,34 @@ export default function NotificationBell() {
             Đã xem
           </Button>
         </DialogActions>
+      </Dialog>
+
+      <Dialog
+        open={Boolean(viewImage)}
+        onClose={() => setViewImage(null)}
+        fullScreen
+        slotProps={{ paper: { sx: { bgcolor: "#000" } } }}
+      >
+        <IconButton
+          onClick={() => setViewImage(null)}
+          sx={{ position: "absolute", top: 8, right: 8, color: "#fff", zIndex: 1, bgcolor: "rgba(0,0,0,0.4)" }}
+          aria-label="Đóng"
+        >
+          <CloseIcon />
+        </IconButton>
+        <Box
+          onClick={() => setViewImage(null)}
+          sx={{ flex: 1, display: "flex", alignItems: "center", justifyContent: "center", p: 1 }}
+        >
+          {viewImage && (
+            <Box
+              component="img"
+              src={viewImage}
+              alt="Hình thông báo"
+              sx={{ maxWidth: "100%", maxHeight: "100%", objectFit: "contain" }}
+            />
+          )}
+        </Box>
       </Dialog>
     </>
   );

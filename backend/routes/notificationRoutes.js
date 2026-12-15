@@ -1,4 +1,5 @@
 const express = require("express");
+const multer = require("multer");
 const router = express.Router();
 
 const notificationController = require("../controllers/notificationController");
@@ -21,5 +22,14 @@ router.put("/read", notificationController.markRead);
 router.get("/broadcasts", superAdminOnly, notificationController.listBroadcasts);
 router.post("/broadcasts", superAdminOnly, notificationController.createBroadcast);
 router.delete("/broadcasts/:id", superAdminOnly, notificationController.deleteBroadcast);
+router.post(
+  "/broadcasts/image",
+  superAdminOnly,
+  multer({
+    storage: multer.memoryStorage(),
+    limits: { fileSize: 4 * 1024 * 1024 },
+  }).single("image"),
+  notificationController.uploadImage
+);
 
 module.exports = router;

@@ -4,6 +4,31 @@ const sequelize = require("../database/database");
 const { Notification, NotificationRead } = require("../models/Notification");
 const { findDriversByMsnv } = require("../utils/assignmentHelpers");
 const { ensureNotificationTables } = require("../utils/notify");
+const { uploadBufferToSupabase } = require("../utils/uploadToSupabase");
+
+const MAX_IMAGES = 6;
+
+// Chỉ nhận ảnh nằm trong kho ảnh Supabase của hệ thống.
+function ownImageUrls(value) {
+  const list = Array.isArray(value) ? value : [];
+  let storageHost = "";
+  try {
+    storageHost = new URL(process.env.SUPABASE_URL || "").host;
+  } catch {
+    storageHost = "";
+  }
+  return list
+    .map((url) => String(url || "").trim())
+    .filter((url) => {
+      try {
+        const parsed = new URL(url);
+        return parsed.protocol === "https:" && parsed.host === storageHost;
+      } catch {
+        return false;
+      }
+    })
+    .slice(0, MAX_IMAGES);
+}
 
 const KEEP_DAYS = 30;
 
@@ -64,6 +89,7 @@ exports.getMine = async (req, res) => {
       loai: item.loai,
       tieuDe: item.tieuDe,
       noiDung: item.noiDung,
+      hinhAnh: item.hinhAnh,
       link: item.link,
       chung: item.driverId == null,
       createdAt: item.createdAt,
@@ -168,6 +194,7 @@ exports.createBroadcast = async (req, res) => {
 
     const tieuDe = String(req.body?.tieuDe || "").trim();
     const noiDung = String(req.body?.noiDung || "").trim();
+    const hinhAnh = ownImageUrls(req.body?.hinhAnh);
 
     if (!tieuDe) {
       return res.status(400).json({ success: false, message: "Nhập tiêu đề thông báo." });
@@ -178,10 +205,30 @@ exports.createBroadcast = async (req, res) => {
       loai: "CHUNG",
       tieuDe: tieuDe.slice(0, 250),
       noiDung: noiDung || null,
+      hinhAnh,
       createdBy: req.user?.hoTen || req.identity?.msnv || "",
     });
 
     res.status(201).json({ success: true, data: item, message: "Đã gửi thông báo." });
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ success: false, message: err.message });
+  }
+};
+
+// ==============================
+// Admin - Upload 1 ảnh đính kèm thông báo -> trả URL
+// ==============================
+exports.uploadImage = async (req, res) => {
+  try {
+    if (!req.file) {
+      return res.status(400).json({ success: false, message: "Chưa chọn ảnh." });
+    }
+    if (!/^image\/(jpeg|png|webp|gif)$/.test(req.file.mimetype || "")) {
+      return res.status(400).json({ success: false, message: "Chỉ nhận ảnh JPG, PNG, WEBP hoặc GIF." });
+    }
+    const url = await uploadBufferToSupabase(req.file, "notifications");
+    res.json({ success: true, url });
   } catch (err) {
     console.error(err);
     res.status(500).json({ success: false, message: err.message });

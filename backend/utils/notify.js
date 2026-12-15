@@ -1,3 +1,4 @@
+const { DataTypes } = require("sequelize");
 const { Notification, NotificationRead } = require("../models/Notification");
 const { vietnamToday, assignmentDateText } = require("./assignmentHelpers");
 
@@ -7,6 +8,17 @@ async function ensureNotificationTables() {
   if (ensured) return;
   await Notification.sync();
   await NotificationRead.sync();
+
+  // Bảng tạo trước khi có cột ảnh -> thêm cột.
+  const qi = Notification.sequelize.getQueryInterface();
+  const table = await qi.describeTable(Notification.getTableName());
+  if (!table.hinhAnh) {
+    await qi.addColumn(Notification.getTableName(), "hinhAnh", {
+      type: DataTypes.TEXT,
+      allowNull: true,
+    });
+  }
+
   ensured = true;
 }
 
