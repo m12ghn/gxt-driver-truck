@@ -22,6 +22,7 @@ router.put("/read", notificationController.markRead);
 router.get("/broadcasts", superAdminOnly, notificationController.listBroadcasts);
 router.post("/broadcasts", superAdminOnly, notificationController.createBroadcast);
 router.delete("/broadcasts/:id", superAdminOnly, notificationController.deleteBroadcast);
+router.put("/broadcasts/:id/pin", superAdminOnly, notificationController.pinBroadcast);
 router.post(
   "/broadcasts/image",
   superAdminOnly,

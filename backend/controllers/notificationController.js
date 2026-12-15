@@ -45,18 +45,29 @@ function requestMsnv(req) {
   return String(req.body?.msnv || req.params?.msnv || "").trim();
 }
 
+// Thông báo tài xế thấy: 30 ngày gần nhất + mọi thông báo chung đang ghim.
 async function visibleNotifications(driverIds) {
-  return Notification.findAll({
-    where: {
-      createdAt: { [Op.gte]: sinceDate() },
-      [Op.or]: [{ driverId: { [Op.in]: driverIds } }, { driverId: null }],
-    },
-    order: [
-      ["createdAt", "DESC"],
-      ["id", "DESC"],
-    ],
-    limit: 50,
-  });
+  const [recent, pinned] = await Promise.all([
+    Notification.findAll({
+      where: {
+        createdAt: { [Op.gte]: sinceDate() },
+        [Op.or]: [{ driverId: { [Op.in]: driverIds } }, { driverId: null }],
+      },
+      order: [
+        ["createdAt", "DESC"],
+        ["id", "DESC"],
+      ],
+      limit: 50,
+    }),
+    Notification.findAll({
+      where: { driverId: null, ghim: true },
+      order: [["ghimAt", "DESC"]],
+      limit: 20,
+    }),
+  ]);
+
+  const seen = new Set(recent.map((item) => item.id));
+  return [...recent, ...pinned.filter((item) => !seen.has(item.id))];
 }
 
 // ==============================
@@ -90,6 +101,8 @@ exports.getMine = async (req, res) => {
       tieuDe: item.tieuDe,
       noiDung: item.noiDung,
       hinhAnh: item.hinhAnh,
+      ghim: Boolean(item.ghim),
+      ghimAt: item.ghimAt,
       link: item.link,
       chung: item.driverId == null,
       createdAt: item.createdAt,
@@ -153,7 +166,10 @@ exports.listBroadcasts = async (req, res) => {
 
     const items = await Notification.findAll({
       where: { driverId: null },
-      order: [["createdAt", "DESC"]],
+      order: [
+        ["ghim", "DESC"],
+        ["createdAt", "DESC"],
+      ],
       limit: 100,
     });
 
@@ -195,6 +211,7 @@ exports.createBroadcast = async (req, res) => {
     const tieuDe = String(req.body?.tieuDe || "").trim();
     const noiDung = String(req.body?.noiDung || "").trim();
     const hinhAnh = ownImageUrls(req.body?.hinhAnh);
+    const ghim = req.body?.ghim === true;
 
     if (!tieuDe) {
       return res.status(400).json({ success: false, message: "Nhập tiêu đề thông báo." });
@@ -206,10 +223,40 @@ exports.createBroadcast = async (req, res) => {
       tieuDe: tieuDe.slice(0, 250),
       noiDung: noiDung || null,
       hinhAnh,
+      ghim,
+      ghimAt: ghim ? new Date() : null,
       createdBy: req.user?.hoTen || req.identity?.msnv || "",
     });
 
     res.status(201).json({ success: true, data: item, message: "Đã gửi thông báo." });
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ success: false, message: err.message });
+  }
+};
+
+// ==============================
+// Admin - Ghim / bỏ ghim thông báo chung
+// ==============================
+exports.pinBroadcast = async (req, res) => {
+  try {
+    await ensureNotificationTables();
+
+    const item = await Notification.findOne({
+      where: { id: req.params.id, driverId: null },
+    });
+    if (!item) {
+      return res.status(404).json({ success: false, message: "Không tìm thấy thông báo." });
+    }
+
+    const ghim = req.body?.ghim === true;
+    await item.update({ ghim, ghimAt: ghim ? new Date() : null });
+
+    res.json({
+      success: true,
+      data: item,
+      message: ghim ? "Đã ghim thông báo." : "Đã bỏ ghim thông báo.",
+    });
   } catch (err) {
     console.error(err);
     res.status(500).json({ success: false, message: err.message });

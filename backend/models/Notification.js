@@ -48,6 +48,19 @@ const Notification = sequelize.define(
       },
     },
 
+    // Thông báo chung được ghim: luôn nằm ở mục "Đã ghim" của tài xế,
+    // không tự ẩn sau 30 ngày.
+    ghim: {
+      type: DataTypes.BOOLEAN,
+      allowNull: false,
+      defaultValue: false,
+    },
+
+    ghimAt: {
+      type: DataTypes.DATE,
+      allowNull: true,
+    },
+
     // Trang trong app tài xế mở khi bấm vào thông báo (vd "/leave", "/schedule")
     link: {
       type: DataTypes.STRING,

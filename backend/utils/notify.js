@@ -18,6 +18,19 @@ async function ensureNotificationTables() {
       allowNull: true,
     });
   }
+  if (!table.ghim) {
+    await qi.addColumn(Notification.getTableName(), "ghim", {
+      type: DataTypes.BOOLEAN,
+      allowNull: false,
+      defaultValue: false,
+    });
+  }
+  if (!table.ghimAt) {
+    await qi.addColumn(Notification.getTableName(), "ghimAt", {
+      type: DataTypes.DATE,
+      allowNull: true,
+    });
+  }
 
   ensured = true;
 }

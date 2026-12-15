@@ -18,6 +18,7 @@ import EventNoteIcon from "@mui/icons-material/EventNote";
 import BeachAccessIcon from "@mui/icons-material/BeachAccess";
 import CampaignIcon from "@mui/icons-material/Campaign";
 import CloseIcon from "@mui/icons-material/Close";
+import PushPinIcon from "@mui/icons-material/PushPin";
 
 import LinkifiedText from "./LinkifiedText";
 
@@ -77,7 +78,12 @@ function NotificationItem({ item, onOpen, onViewImage }) {
     >
       <Box sx={{ pt: 0.25 }}>{ICONS[item.loai] || ICONS.CHUNG}</Box>
       <Box sx={{ flex: 1, minWidth: 0 }}>
-        <Typography fontWeight={item.daDoc ? 500 : 700}>{item.tieuDe}</Typography>
+        <Typography fontWeight={item.daDoc ? 500 : 700}>
+          {item.ghim && (
+            <PushPinIcon sx={{ fontSize: 16, color: "#ef6c00", mr: 0.5, verticalAlign: "-2px" }} />
+          )}
+          {item.tieuDe}
+        </Typography>
         {item.noiDung && (
           <Typography variant="body2" color="text.secondary" sx={{ whiteSpace: "pre-line", mt: 0.25 }}>
             <LinkifiedText text={item.noiDung} />
@@ -210,9 +216,45 @@ export default function NotificationBell() {
             </Typography>
           )}
 
-          {items.map((item) => (
-            <NotificationItem key={item.id} item={item} onOpen={openItem} onViewImage={setViewImage} />
-          ))}
+          {items.some((item) => item.ghim) && (
+            <Box
+              sx={{
+                mb: 1.5,
+                p: 1,
+                pb: 0,
+                borderRadius: 2,
+                bgcolor: "#fff7ed",
+                border: "1px solid #fed7aa",
+              }}
+            >
+              <Typography
+                variant="subtitle2"
+                fontWeight={700}
+                sx={{ color: "#c2410c", mb: 1, display: "flex", alignItems: "center", gap: 0.5 }}
+              >
+                <PushPinIcon sx={{ fontSize: 18 }} />
+                Đã ghim
+              </Typography>
+              {items
+                .filter((item) => item.ghim)
+                .sort((a, b) => new Date(b.ghimAt || b.createdAt) - new Date(a.ghimAt || a.createdAt))
+                .map((item) => (
+                  <NotificationItem key={item.id} item={item} onOpen={openItem} onViewImage={setViewImage} />
+                ))}
+            </Box>
+          )}
+
+          {items.some((item) => item.ghim) && items.some((item) => !item.ghim) && (
+            <Typography variant="subtitle2" fontWeight={700} color="text.secondary" sx={{ mb: 1 }}>
+              Thông báo khác
+            </Typography>
+          )}
+
+          {items
+            .filter((item) => !item.ghim)
+            .map((item) => (
+              <NotificationItem key={item.id} item={item} onOpen={openItem} onViewImage={setViewImage} />
+            ))}
         </Box>
       </Drawer>
 

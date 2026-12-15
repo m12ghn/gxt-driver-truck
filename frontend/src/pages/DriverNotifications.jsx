@@ -15,7 +15,11 @@ import {
   TextField,
   Alert,
   IconButton,
+  FormControlLabel,
+  Checkbox,
+  Chip,
 } from "@mui/material";
+import PushPinIcon from "@mui/icons-material/PushPin";
 import CloseIcon from "@mui/icons-material/Close";
 import AddPhotoAlternateIcon from "@mui/icons-material/AddPhotoAlternate";
 
@@ -24,6 +28,7 @@ import {
   createBroadcast,
   deleteBroadcast,
   uploadBroadcastImage,
+  pinBroadcast,
 } from "../api/notificationApi";
 import LinkifiedText from "../components/LinkifiedText";
 
@@ -99,6 +104,7 @@ export default function DriverNotifications() {
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState(null); // { type, text }
   const [images, setImages] = useState([]); // URL ảnh đã tải lên
+  const [ghim, setGhim] = useState(false);
   const [uploading, setUploading] = useState(0); // số ảnh đang tải
   const fileInputRef = useRef(null);
 
@@ -178,16 +184,31 @@ export default function DriverNotifications() {
     setSaving(true);
     setMessage(null);
     try {
-      await createBroadcast({ tieuDe: tieuDe.trim(), noiDung: noiDung.trim(), hinhAnh: images });
+      await createBroadcast({
+        tieuDe: tieuDe.trim(),
+        noiDung: noiDung.trim(),
+        hinhAnh: images,
+        ghim,
+      });
       setTieuDe("");
       setNoiDung("");
       setImages([]);
+      setGhim(false);
       setMessage({ type: "success", text: "Đã gửi. Tài xế sẽ thấy popup khi mở app." });
       load();
     } catch (err) {
       setMessage({ type: "error", text: err.response?.data?.message || "Gửi không thành công." });
     } finally {
       setSaving(false);
+    }
+  }
+
+  async function handleTogglePin(item) {
+    try {
+      await pinBroadcast(item.id, !item.ghim);
+      load();
+    } catch (err) {
+      alert(err.response?.data?.message || "Không ghim được thông báo.");
     }
   }
 
@@ -280,6 +301,11 @@ export default function DriverNotifications() {
 
           {message && <Alert severity={message.type}>{message.text}</Alert>}
 
+          <FormControlLabel
+            control={<Checkbox checked={ghim} onChange={(e) => setGhim(e.target.checked)} />}
+            label="Ghim thông báo này (luôn nằm ở mục Đã ghim của tài xế, không tự ẩn sau 30 ngày)"
+          />
+
           <Box>
             <Button type="submit" variant="contained" disabled={saving || uploading > 0}>
               {saving ? "Đang gửi..." : "Gửi cho tất cả tài xế"}
@@ -322,7 +348,18 @@ export default function DriverNotifications() {
                 items.map((item) => (
                   <TableRow key={item.id} hover>
                     <TableCell sx={{ whiteSpace: "nowrap" }}>{formatDateTime(item.createdAt)}</TableCell>
-                    <TableCell sx={{ fontWeight: 600 }}>{item.tieuDe}</TableCell>
+                    <TableCell sx={{ fontWeight: 600 }}>
+                      {item.ghim && (
+                        <Chip
+                          icon={<PushPinIcon sx={{ fontSize: 14 }} />}
+                          label="Đã ghim"
+                          size="small"
+                          color="warning"
+                          sx={{ mr: 1, mb: 0.5 }}
+                        />
+                      )}
+                      {item.tieuDe}
+                    </TableCell>
                     <TableCell sx={{ maxWidth: 360, whiteSpace: "pre-line" }}>
                       {item.noiDung ? <LinkifiedText text={item.noiDung} /> : !item.hinhAnh?.length && "--"}
                       {item.hinhAnh?.length > 0 && (
@@ -334,9 +371,21 @@ export default function DriverNotifications() {
                     <TableCell sx={{ whiteSpace: "nowrap" }}>{item.createdBy || "--"}</TableCell>
                     <TableCell align="center">{item.soDaDoc} tài xế</TableCell>
                     <TableCell align="center">
-                      <Button size="small" color="error" variant="outlined" onClick={() => handleDelete(item)}>
-                        Thu hồi
-                      </Button>
+                      <Stack direction="row" gap={1} justifyContent="center">
+                        <Button
+                          size="small"
+                          variant={item.ghim ? "contained" : "outlined"}
+                          color="warning"
+                          startIcon={<PushPinIcon />}
+                          onClick={() => handleTogglePin(item)}
+                          sx={{ whiteSpace: "nowrap" }}
+                        >
+                          {item.ghim ? "Bỏ ghim" : "Ghim"}
+                        </Button>
+                        <Button size="small" color="error" variant="outlined" onClick={() => handleDelete(item)}>
+                          Thu hồi
+                        </Button>
+                      </Stack>
                     </TableCell>
                   </TableRow>
                 ))

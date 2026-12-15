@@ -37,3 +37,7 @@ export const uploadBroadcastImage = async (file) => {
   });
   return res.data.url;
 };
+
+// Ghim / bỏ ghim thông báo chung
+export const pinBroadcast = (id, ghim) =>
+  api.put(`/notifications/broadcasts/${id}/pin`, { ghim });
