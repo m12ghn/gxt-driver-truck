@@ -184,7 +184,7 @@ export default function Assignment({ duAn = DU_AN_GXT }) {
   // Super Admin: quét lại ảnh ODO 7 ngày gần nhất bằng AI (chia lô, lặp tới khi xong)
   const [scanning, setScanning] = useState(false);
 
-  async function handleScanOdoAi() {
+  async function handleScanOdoAi(retryMismatch = false) {
     const end = new Date();
     const start = new Date(end.getTime() - 7 * 24 * 60 * 60 * 1000);
     const fmt = (d) =>
@@ -192,14 +192,17 @@ export default function Assignment({ duAn = DU_AN_GXT }) {
     const from = fmt(start);
     const to = fmt(end);
 
-    if (!window.confirm(`Quét lại ảnh ODO bằng AI cho các chuyến từ ${from} đến ${to}?`)) return;
+    const question = retryMismatch
+      ? `Đọc lại bằng AI các ảnh ODO đang bị LỆCH / không đọc được, từ ${from} đến ${to}?`
+      : `Quét lại ảnh ODO bằng AI cho các chuyến từ ${from} đến ${to}?`;
+    if (!window.confirm(question)) return;
 
     setScanning(true);
     const total = { scanned: 0, read: 0, unreadable: 0, failed: 0, mismatch: 0 };
     try {
       let afterId = 0;
       for (let i = 0; i < 100; i += 1) {
-        const { data } = await backfillOdoAi({ from, to, afterId, limit: 6 });
+        const { data } = await backfillOdoAi({ from, to, afterId, limit: 6, retryMismatch });
         for (const key of Object.keys(total)) total[key] += data[key] || 0;
         afterId = data.nextAfterId;
         if (!data.remaining) break;
@@ -1165,9 +1168,21 @@ export default function Assignment({ duAn = DU_AN_GXT }) {
             variant="outlined"
             sx={{ mr: 1 }}
             disabled={scanning}
-            onClick={handleScanOdoAi}
+            onClick={() => handleScanOdoAi(false)}
           >
             {scanning ? "Đang quét ODO..." : "Quét ODO bằng AI (7 ngày)"}
+          </Button>
+        )}
+
+        {user?.quyen === "SUPER_ADMIN" && (
+          <Button
+            variant="outlined"
+            color="warning"
+            sx={{ mr: 1 }}
+            disabled={scanning}
+            onClick={() => handleScanOdoAi(true)}
+          >
+            Đọc lại chuyến lệch
           </Button>
         )}
 

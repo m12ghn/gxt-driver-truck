@@ -268,3 +268,45 @@ test("quét lại ODO bằng AI: chỉ Super Admin, điền số AI đọc cho c
   const again = await call("POST", "/api/assignments/odo-ai-backfill", { token: saToken, body });
   assert.equal(again.json.scanned, 0);
 });
+
+test("đọc lại chuyến lệch: chỉ khi bật retryMismatch, và xoá cờ lệch khi AI đọc khớp", async (t) => {
+  const drv = await Driver.create({ msnv: "DR3", hoTen: "Tai xe 3", soDienThoai: "0912345680", kho: "Kho A" });
+  const photo = "https://abc.supabase.co/storage/odo3.jpg";
+  const a = await Assignment.create({
+    driverId: drv.id, ngay: "2026-12-15", ca: "Ca 1", kho: "Kho A",
+    odoCheckIn: 2863, checkInPhotos: { manOdo: photo },
+    odoCheckInAi: 6741172, odoCheckInMismatch: true,
+  });
+  const saToken = (await login("root", "rootpass")).json.data.token;
+  const body = { from: "2026-12-10", to: "2026-12-17" };
+
+  process.env.GEMINI_API_KEY = "test";
+  process.env.SUPABASE_URL = "https://abc.supabase.co";
+  const realFetch = global.fetch;
+  global.fetch = async (url, opts) => {
+    if (String(url).includes("generativelanguage")) {
+      return { ok: true, json: async () => ({ candidates: [{ content: { parts: [{ text: "2863" }] } }] }) };
+    }
+    if (String(url).startsWith("https://abc.supabase.co/")) {
+      return { ok: true, headers: { get: () => "image/jpeg" }, arrayBuffer: async () => new Uint8Array([1]).buffer };
+    }
+    return realFetch(url, opts);
+  };
+  t.after(() => {
+    global.fetch = realFetch;
+    delete process.env.GEMINI_API_KEY;
+  });
+
+  // quét thường: bỏ qua chuyến đã có cờ lệch
+  const normal = await call("POST", "/api/assignments/odo-ai-backfill", { token: saToken, body });
+  assert.equal(normal.json.photos, 0);
+
+  const retry = await call("POST", "/api/assignments/odo-ai-backfill", {
+    token: saToken,
+    body: { ...body, retryMismatch: true },
+  });
+  assert.ok(retry.json.photos >= 1); // gồm cả chuyến lệch của test trước
+  await a.reload();
+  assert.equal(a.odoCheckInAi, 2863);
+  assert.equal(a.odoCheckInMismatch, false);
+});
