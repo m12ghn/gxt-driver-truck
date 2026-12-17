@@ -26,6 +26,7 @@ const {
 const { hasApprovedLeave } = require("./leaveRequestController");
 const { notifyDrivers, isUpcoming, formatDay } = require("../utils/notify");
 const { attachOdoWarnings } = require("../utils/odoAudit");
+const { readOdoFromPhoto, compareOdo, isEnabled: odoAiEnabled } = require("../utils/odoAi");
 
 // Cảnh báo ODO chỉ để admin tham khảo: lỗi khi tính thì vẫn trả danh sách.
 async function withOdoWarnings(assignments) {
@@ -364,8 +365,10 @@ exports.exportExcel = async (req, res) => {
       "SĐT": item.Driver?.soDienThoai || "",
       "Check In - Thời gian": formatVietnamDateTime(item.checkInTime),
       "Check In - ODO": item.odoCheckIn ?? "",
+      "Check In - AI đọc ODO": item.odoCheckInAi ?? "",
       "Check Out - Thời gian": formatVietnamDateTime(item.checkOutTime),
       "Check Out - ODO": item.odoCheckOut ?? "",
+      "Check Out - AI đọc ODO": item.odoCheckOutAi ?? "",
       "Cảnh báo ODO": (warningsById.get(Number(item.id)) || []).join("\n"),
       "User xác nhận": item.warehouseConfirmBy || "",
       ...(isVungHcm(req.query.duAn)
@@ -1502,5 +1505,104 @@ exports.deleteAssignment = async (req, res) => {
       message: err.message,
     });
 
+  }
+};
+
+// ==============================
+// Super Admin - Quét lại ảnh ODO của chuyến cũ bằng AI
+// Chỉ điền số AI đọc + cờ lệch; không đổi ODO tài xế đã nhập.
+// Gọi lặp với afterId = nextAfterId cho tới khi remaining = 0.
+// ==============================
+exports.backfillOdoAi = async (req, res) => {
+  try {
+    if (!odoAiEnabled()) {
+      return res.status(400).json({
+        success: false,
+        message: "AI đọc ODO chưa bật (thiếu GEMINI_API_KEY hoặc ODO_AI_CHECK=off).",
+      });
+    }
+
+    const { from, to } = req.body || {};
+    if (!from || !to) {
+      return res.status(400).json({ success: false, message: "Thiếu from/to." });
+    }
+    const afterId = Number(req.body.afterId) || 0;
+    const limit = Math.min(Math.max(Number(req.body.limit) || 10, 1), 15);
+
+    const rows = await Assignment.findAll({
+      where: { ngay: { [Op.between]: [from, to] }, id: { [Op.gt]: afterId } },
+      attributes: [
+        "id",
+        "checkInPhotos",
+        "checkOutPhotos",
+        "odoCheckIn",
+        "odoCheckOut",
+        "odoCheckInAi",
+        "odoCheckOutAi",
+        "odoCheckInMismatch",
+        "odoCheckOutMismatch",
+      ],
+      order: [["id", "ASC"]],
+    });
+
+    const tasksOf = (item) => {
+      const list = [];
+      for (const [side, photos, odo, ai, flag] of [
+        ["In", item.checkInPhotos, item.odoCheckIn, item.odoCheckInAi, item.odoCheckInMismatch],
+        ["Out", item.checkOutPhotos, item.odoCheckOut, item.odoCheckOutAi, item.odoCheckOutMismatch],
+      ]) {
+        if (photos?.manOdo && odo != null && ai == null && !flag) {
+          list.push({ item, side, url: photos.manOdo, odo });
+        }
+      }
+      return list;
+    };
+
+    const candidates = rows.filter((item) => tasksOf(item).length);
+    const batch = candidates.slice(0, limit);
+    const tasks = batch.flatMap(tasksOf);
+
+    const stats = { read: 0, unreadable: 0, failed: 0, mismatch: 0 };
+    let cursor = 0;
+    async function worker() {
+      while (cursor < tasks.length) {
+        const task = tasks[cursor++];
+        const result = await readOdoFromPhoto(task.url);
+        if (result.status === "skipped") {
+          stats.failed += 1;
+          continue;
+        }
+        const fields =
+          result.status === "read"
+            ? (() => {
+                const c = compareOdo(task.odo, result.odo);
+                return { ai: c.odoAi, mismatch: c.mismatch };
+              })()
+            : { ai: null, mismatch: true };
+        if (result.status === "read") stats.read += 1;
+        else stats.unreadable += 1;
+        if (fields.mismatch) stats.mismatch += 1;
+        await Assignment.update(
+          {
+            [`odoCheck${task.side}Ai`]: fields.ai,
+            [`odoCheck${task.side}Mismatch`]: fields.mismatch,
+          },
+          { where: { id: task.item.id } }
+        );
+      }
+    }
+    await Promise.all(Array.from({ length: Math.min(5, tasks.length) }, worker));
+
+    res.json({
+      success: true,
+      scanned: batch.length,
+      photos: tasks.length,
+      ...stats,
+      remaining: candidates.length - batch.length,
+      nextAfterId: batch.length ? batch[batch.length - 1].id : afterId,
+    });
+  } catch (err) {
+    console.error("backfillOdoAi:", err.message);
+    res.status(500).json({ success: false, message: err.message });
   }
 };

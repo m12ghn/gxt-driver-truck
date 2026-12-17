@@ -129,6 +129,15 @@ router.get("/template", adminSide, assignmentController.downloadTemplate);
 router.get("/", adminSide, assignmentController.getAssignments);
 
 // ==============================
+// Super Admin - Quét lại ảnh ODO chuyến cũ bằng AI
+// ==============================
+router.post(
+  "/odo-ai-backfill",
+  requireRole("SUPER_ADMIN"),
+  assignmentController.backfillOdoAi
+);
+
+// ==============================
 // Thêm phân công
 // ==============================
 router.post("/", adminSide, assignmentController.createAssignment);

@@ -264,11 +264,15 @@ async function checkOdoPhoto({ odo, photoUrl }) {
     return { odoAi: null, mismatch: true };
   }
 
-  const typed = Number(odo);
+  return compareOdo(odo, result.odo);
+}
+
+// So số tài xế nhập với số AI đọc -> { odoAi, mismatch }
+function compareOdo(typedOdo, aiOdo) {
   return {
-    odoAi: result.odo,
-    mismatch: Math.abs(result.odo - typed) > TOLERANCE_KM,
+    odoAi: aiOdo,
+    mismatch: Math.abs(aiOdo - Number(typedOdo)) > TOLERANCE_KM,
   };
 }
 
-module.exports = { checkOdoPhoto, readOdoFromPhoto, isEnabled, parseGeminiOdo, TOLERANCE_KM };
+module.exports = { checkOdoPhoto, readOdoFromPhoto, compareOdo, isEnabled, parseGeminiOdo, TOLERANCE_KM };
