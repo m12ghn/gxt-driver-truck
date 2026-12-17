@@ -14,6 +14,7 @@ const AnthropicModule = require("@anthropic-ai/sdk");
 const Anthropic = AnthropicModule.default || AnthropicModule;
 
 const MODEL = process.env.ODO_AI_MODEL || "claude-opus-5-5";
+const MAX_ODO = 999999; // ODO xe tải không có quá 6 chữ số; số dài hơn là AI ghép nhầm
 const TOLERANCE_KM = 1; // lệch ≤ 1 km (số lẻ đang nhảy) vẫn coi là khớp
 const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
 
@@ -43,6 +44,7 @@ const GEMINI_PROMPT = `Bạn đang xem ảnh đồng hồ taplo xe ô tô. Hãy 
 - KHÔNG lấy các số sau: quãng đường còn chạy được (số kèm biểu tượng cây xăng/mũi tên, nhãn DTE/Range), quãng đường hành trình TRIP A/B, giờ, điện áp (V), nhiệt độ, mức nhiên liệu, tốc độ. Số to ở giữa màn hình chưa chắc là ODO.
 
 Quy tắc quan trọng:
+- ODO là một dãy số LIỀN nhau (thường 4 đến 6 chữ số) nằm trong một ô riêng. Không ghép các chữ số rời rạc từ nhiều vị trí khác nhau (giờ, điện áp, tốc độ, vòng tua) thành một số.
 - Nếu nhìn rõ số ODO, trả về đúng số đó (chỉ số, không thêm chữ km).
 - Nếu ảnh tối, mờ, có phản chiếu mạnh, hoặc không đọc rõ từng chữ số → trả về đúng cụm từ: "Không đọc được"
 - Không được đoán số khi không chắc chắn.
@@ -79,7 +81,7 @@ function parseGeminiOdo(raw) {
   // Còn lại là dấu phân cách hàng nghìn.
   num = num.replace(/[.,]/g, "");
 
-  if (!/^\d{1,7}$/.test(num)) return null;
+  if (!/^\d{1,6}$/.test(num)) return null;
   return Number(num);
 }
 
@@ -140,7 +142,7 @@ async function readWithGemini(image) {
             ],
           },
         ],
-        generationConfig: { temperature: 0, thinkingConfig: { thinkingBudget: 0 } },
+        generationConfig: { temperature: 0, thinkingConfig: { thinkingBudget: 1024 } },
       }),
       signal: AbortSignal.timeout(15 * 1000),
     }
@@ -190,7 +192,7 @@ async function readWithClaude(image) {
     const result = JSON.parse(text || "{}");
     const odo = Number(result.odo);
 
-    if (result.readable && Number.isInteger(odo) && odo >= 0) {
+    if (result.readable && Number.isInteger(odo) && odo >= 0 && odo <= MAX_ODO) {
       return { status: "read", odo };
     }
     return { status: "unreadable", note: String(result.note || "") };

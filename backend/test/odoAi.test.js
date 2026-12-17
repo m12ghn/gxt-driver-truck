@@ -19,6 +19,8 @@ test("parseGeminiOdo: không đọc được / rác", () => {
   assert.equal(parseGeminiOdo("ODO là 51075"), null);
   assert.equal(parseGeminiOdo("51075\n120"), null);
   assert.equal(parseGeminiOdo("123456789"), null);
+  assert.equal(parseGeminiOdo("6741172"), null); // 7 chữ số: AI ghép nhầm
+  assert.equal(parseGeminiOdo("999999"), 999999);
 });
 
 test("checkOdoPhoto: không có key thì bỏ qua, không báo lệch", async () => {

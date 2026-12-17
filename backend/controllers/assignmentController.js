@@ -1527,13 +1527,21 @@ exports.backfillOdoAi = async (req, res) => {
       return res.status(400).json({ success: false, message: "Thiếu from/to." });
     }
     const afterId = Number(req.body.afterId) || 0;
+    // retryMismatch: đọc lại cả các ảnh đang bị cờ lệch / không đọc được
+    const retryMismatch = Boolean(req.body.retryMismatch);
     const limit = Math.min(Math.max(Number(req.body.limit) || 6, 1), 10);
 
     const rows = await Assignment.findAll({
       where: {
         ngay: { [Op.between]: [from, to] },
         id: { [Op.gt]: afterId },
-        [Op.or]: [{ odoCheckInAi: null }, { odoCheckOutAi: null }],
+        [Op.or]: [
+          { odoCheckInAi: null },
+          { odoCheckOutAi: null },
+          ...(retryMismatch
+            ? [{ odoCheckInMismatch: true }, { odoCheckOutMismatch: true }]
+            : []),
+        ],
       },
       attributes: [
         "id",
@@ -1555,7 +1563,7 @@ exports.backfillOdoAi = async (req, res) => {
         ["In", item.checkInPhotos, item.odoCheckIn, item.odoCheckInAi, item.odoCheckInMismatch],
         ["Out", item.checkOutPhotos, item.odoCheckOut, item.odoCheckOutAi, item.odoCheckOutMismatch],
       ]) {
-        if (photos?.manOdo && odo != null && ai == null && !flag) {
+        if (photos?.manOdo && odo != null && (retryMismatch ? ai == null || flag : ai == null && !flag)) {
           list.push({ item, side, url: photos.manOdo, odo });
         }
       }
