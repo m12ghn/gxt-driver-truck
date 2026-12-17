@@ -2,8 +2,10 @@
 // rồi so với số tài xế tự nhập.
 //
 // Chỉ để cảnh báo admin, không chặn tài xế.
-// Bật khi có ANTHROPIC_API_KEY. Tắt hẳn: ODO_AI_CHECK=off.
-// Đổi model (vd rẻ hơn): ODO_AI_MODEL=claude-haiku-5-5.
+// Nhà cung cấp: Gemini (GEMINI_API_KEY, mặc định gemini-2.5-flash, đổi bằng
+// GEMINI_MODEL) là chính; Claude (ANTHROPIC_API_KEY) là dự phòng khi Gemini lỗi
+// hoặc không đọc được. ODO_AI_PROVIDER=claude để dùng Claude trước.
+// Tắt hẳn: ODO_AI_CHECK=off. Đổi model Claude: ODO_AI_MODEL=claude-haiku-5-5.
 // AI không chạy được (thiếu key, mạng, quá tải...) thì chuyến vẫn ghi nhận
 // bình thường, chỉ không có số AI đọc.
 
@@ -33,11 +35,52 @@ const OUTPUT_SCHEMA = {
   additionalProperties: false,
 };
 
+const GEMINI_MODEL = process.env.GEMINI_MODEL || "gemini-2.5-flash";
+
+const GEMINI_PROMPT = `Bạn đang xem ảnh đồng hồ taplo xe ô tô. Hãy đọc chính xác số **ODO** (tổng quãng đường xe đã chạy).
+
+- ODO là TỔNG số km xe đã chạy từ khi sản xuất, thường nằm ở dòng DƯỚI CÙNG của màn hình LCD, kèm "km" hoặc nhãn ODO/Total. Xe mới có thể chỉ 1 đến 3 chữ số, vẫn là số hợp lệ.
+- KHÔNG lấy các số sau: quãng đường còn chạy được (số kèm biểu tượng cây xăng/mũi tên, nhãn DTE/Range), quãng đường hành trình TRIP A/B, giờ, điện áp (V), nhiệt độ, mức nhiên liệu, tốc độ. Số to ở giữa màn hình chưa chắc là ODO.
+
+Quy tắc quan trọng:
+- Nếu nhìn rõ số ODO, trả về đúng số đó (chỉ số, không thêm chữ km).
+- Nếu ảnh tối, mờ, có phản chiếu mạnh, hoặc không đọc rõ từng chữ số → trả về đúng cụm từ: "Không đọc được"
+- Không được đoán số khi không chắc chắn.
+
+Trả lời **chỉ 1 dòng duy nhất**.`;
+
 let client = null;
+
+function geminiEnabled() {
+  return Boolean(process.env.GEMINI_API_KEY);
+}
+
+function claudeEnabled() {
+  return Boolean(process.env.ANTHROPIC_API_KEY);
+}
 
 function isEnabled() {
   if (String(process.env.ODO_AI_CHECK || "").toLowerCase() === "off") return false;
-  return Boolean(process.env.ANTHROPIC_API_KEY);
+  return geminiEnabled() || claudeEnabled();
+}
+
+// Chuẩn hoá câu trả lời của Gemini thành số km nguyên, hoặc null nếu không đọc được.
+// "51075" -> 51075 | "51.075" / "51,075" -> 51075 | "51075.3" -> 51075
+function parseGeminiOdo(raw) {
+  const text = String(raw || "").trim();
+  if (!text || /không đọc được/i.test(text)) return null;
+  if (text.split(/\r?\n/).filter(Boolean).length > 1) return null;
+
+  let num = text.replace(/km/gi, "").replace(/[\s_]/g, "");
+  if (!/^[0-9.,]+$/.test(num)) return null;
+
+  // Dấu cuối cùng + 1-2 chữ số phía sau => phần thập phân, bỏ đi.
+  num = num.replace(/[.,]\d{1,2}$/, "");
+  // Còn lại là dấu phân cách hàng nghìn.
+  num = num.replace(/[.,]/g, "");
+
+  if (!/^\d{1,7}$/.test(num)) return null;
+  return Number(num);
 }
 
 function getClient() {
@@ -79,14 +122,43 @@ async function loadImage(url) {
   return { data: buffer.toString("base64"), mediaType };
 }
 
-// -> { status: "read", odo } | { status: "unreadable", note } | { status: "skipped", reason }
-async function readOdoFromPhoto(url) {
-  if (!isEnabled()) return { status: "skipped", reason: "disabled" };
-  if (!url) return { status: "skipped", reason: "no-photo" };
+async function readWithGemini(image) {
+  const res = await fetch(
+    `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent`,
+    {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "x-goog-api-key": process.env.GEMINI_API_KEY,
+      },
+      body: JSON.stringify({
+        contents: [
+          {
+            parts: [
+              { text: GEMINI_PROMPT },
+              { inline_data: { mime_type: image.mediaType, data: image.data } },
+            ],
+          },
+        ],
+        generationConfig: { temperature: 0, thinkingConfig: { thinkingBudget: 0 } },
+      }),
+      signal: AbortSignal.timeout(15 * 1000),
+    }
+  );
+  if (!res.ok) throw new Error(`Gemini lỗi ${res.status}`);
 
+  const data = await res.json();
+  const text = data?.candidates?.[0]?.content?.parts?.map((p) => p.text || "").join("");
+  if (text == null || text === "") return { status: "skipped", reason: "empty" };
+
+  const odo = parseGeminiOdo(text);
+  return odo == null
+    ? { status: "unreadable", note: String(text).slice(0, 200) }
+    : { status: "read", odo };
+}
+
+async function readWithClaude(image) {
   try {
-    const image = await loadImage(url);
-
     const response = await getClient().beta.messages.create({
       model: MODEL,
       max_tokens: 2000,
@@ -123,6 +195,12 @@ async function readOdoFromPhoto(url) {
     }
     return { status: "unreadable", note: String(result.note || "") };
   } catch (err) {
+    return logClaudeError(err);
+  }
+}
+
+function logClaudeError(err) {
+  {
     if (err instanceof Anthropic.AuthenticationError) {
       console.error("odoAi: ANTHROPIC_API_KEY không hợp lệ.");
     } else if (err instanceof Anthropic.RateLimitError) {
@@ -136,6 +214,40 @@ async function readOdoFromPhoto(url) {
     }
     return { status: "skipped", reason: "error" };
   }
+}
+
+// -> { status: "read", odo } | { status: "unreadable", note } | { status: "skipped", reason }
+async function readOdoFromPhoto(url) {
+  if (!isEnabled()) return { status: "skipped", reason: "disabled" };
+  if (!url) return { status: "skipped", reason: "no-photo" };
+
+  let image;
+  try {
+    image = await loadImage(url);
+  } catch (err) {
+    console.error("odoAi:", err.message);
+    return { status: "skipped", reason: "error" };
+  }
+
+  const order = [];
+  const claudeFirst = String(process.env.ODO_AI_PROVIDER || "").toLowerCase() === "claude";
+  if (geminiEnabled()) order.push("gemini");
+  if (claudeEnabled()) order.push("claude");
+  if (claudeFirst) order.reverse();
+
+  let last = { status: "skipped", reason: "error" };
+  for (const provider of order) {
+    try {
+      const result =
+        provider === "gemini" ? await readWithGemini(image) : await readWithClaude(image);
+      if (result.status === "read") return result;
+      // "unreadable" của nhà cung cấp đầu: thử nhà cung cấp còn lại trước khi kết luận.
+      if (result.status === "unreadable" || last.status === "skipped") last = result;
+    } catch (err) {
+      console.error(`odoAi (${provider}):`, err.message);
+    }
+  }
+  return last;
 }
 
 // So số tài nhập với số AI đọc trên ảnh. Không bao giờ chặn tài xế:
@@ -159,4 +271,4 @@ async function checkOdoPhoto({ odo, photoUrl }) {
   };
 }
 
-module.exports = { checkOdoPhoto, readOdoFromPhoto, isEnabled, TOLERANCE_KM };
+module.exports = { checkOdoPhoto, readOdoFromPhoto, isEnabled, parseGeminiOdo, TOLERANCE_KM };
