@@ -199,7 +199,7 @@ export default function Assignment({ duAn = DU_AN_GXT }) {
     try {
       let afterId = 0;
       for (let i = 0; i < 100; i += 1) {
-        const { data } = await backfillOdoAi({ from, to, afterId });
+        const { data } = await backfillOdoAi({ from, to, afterId, limit: 6 });
         for (const key of Object.keys(total)) total[key] += data[key] || 0;
         afterId = data.nextAfterId;
         if (!data.remaining) break;

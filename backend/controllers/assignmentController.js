@@ -1527,10 +1527,14 @@ exports.backfillOdoAi = async (req, res) => {
       return res.status(400).json({ success: false, message: "Thiếu from/to." });
     }
     const afterId = Number(req.body.afterId) || 0;
-    const limit = Math.min(Math.max(Number(req.body.limit) || 10, 1), 15);
+    const limit = Math.min(Math.max(Number(req.body.limit) || 6, 1), 10);
 
     const rows = await Assignment.findAll({
-      where: { ngay: { [Op.between]: [from, to] }, id: { [Op.gt]: afterId } },
+      where: {
+        ngay: { [Op.between]: [from, to] },
+        id: { [Op.gt]: afterId },
+        [Op.or]: [{ odoCheckInAi: null }, { odoCheckOutAi: null }],
+      },
       attributes: [
         "id",
         "checkInPhotos",
