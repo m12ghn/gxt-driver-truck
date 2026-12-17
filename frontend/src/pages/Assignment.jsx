@@ -37,6 +37,7 @@ import {
   downloadAssignmentTemplate,
   deleteAssignment,
   exportAssignmentExcel,
+  backfillOdoAi,
 } from "../api/assignmentApi";
 import { getWarehouses } from "../api/warehouseApi";
 import {
@@ -177,6 +178,42 @@ export default function Assignment({ duAn = DU_AN_GXT }) {
       if (requestId === requestIdRef.current) {
         setLoading(false);
       }
+    }
+  }
+
+  // Super Admin: quét lại ảnh ODO 7 ngày gần nhất bằng AI (chia lô, lặp tới khi xong)
+  const [scanning, setScanning] = useState(false);
+
+  async function handleScanOdoAi() {
+    const end = new Date();
+    const start = new Date(end.getTime() - 7 * 24 * 60 * 60 * 1000);
+    const fmt = (d) =>
+      new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Ho_Chi_Minh" }).format(d);
+    const from = fmt(start);
+    const to = fmt(end);
+
+    if (!window.confirm(`Quét lại ảnh ODO bằng AI cho các chuyến từ ${from} đến ${to}?`)) return;
+
+    setScanning(true);
+    const total = { scanned: 0, read: 0, unreadable: 0, failed: 0, mismatch: 0 };
+    try {
+      let afterId = 0;
+      for (let i = 0; i < 100; i += 1) {
+        const { data } = await backfillOdoAi({ from, to, afterId });
+        for (const key of Object.keys(total)) total[key] += data[key] || 0;
+        afterId = data.nextAfterId;
+        if (!data.remaining) break;
+      }
+      alert(
+        `Đã quét ${total.scanned} chuyến: đọc được ${total.read}, không đọc được ${total.unreadable}, ` +
+          `lệch ${total.mismatch}, lỗi ${total.failed}.`
+      );
+      loadAssignments();
+    } catch (err) {
+      console.error(err);
+      alert(err?.response?.data?.message || "Quét ODO bằng AI thất bại.");
+    } finally {
+      setScanning(false);
     }
   }
 
@@ -1122,6 +1159,17 @@ export default function Assignment({ duAn = DU_AN_GXT }) {
         justifyContent="flex-end"
         mt={2}
       >
+
+        {user?.quyen === "SUPER_ADMIN" && (
+          <Button
+            variant="outlined"
+            sx={{ mr: 1 }}
+            disabled={scanning}
+            onClick={handleScanOdoAi}
+          >
+            {scanning ? "Đang quét ODO..." : "Quét ODO bằng AI (7 ngày)"}
+          </Button>
+        )}
 
         <Button
           variant="outlined"

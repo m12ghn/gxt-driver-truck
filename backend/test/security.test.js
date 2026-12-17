@@ -211,3 +211,60 @@ test("AUTH_LEGACY=off: header cũ và app tài xế không token bị từ chố
     delete process.env.AUTH_LEGACY;
   }
 });
+
+test("quét lại ODO bằng AI: chỉ Super Admin, điền số AI đọc cho chuyến cũ", async (t) => {
+  const drv = await Driver.findOne({ where: { msnv: "DR1" } });
+  const photo = "https://abc.supabase.co/storage/odo.jpg";
+  const drv2 = await Driver.findOne({ where: { msnv: "DR2" } });
+  const mk = (driverId, extra) =>
+    Assignment.create({ driverId, ngay: "2026-12-16", ca: "Ca 1", kho: "Kho A", ...extra });
+  const ok = await mk(drv.id, { odoCheckIn: 1000, checkInPhotos: { manOdo: photo } });
+  const bad = await mk(drv2.id, { odoCheckIn: 2000, checkInPhotos: { manOdo: photo } });
+
+  const adminToken = (await login("AD1", "adminpw")).json.data.token;
+  const root = await login("root", "rootpass");
+  const saToken = root.json.data.token;
+
+  const body = { from: "2026-12-10", to: "2026-12-17" };
+  assert.equal((await call("POST", "/api/assignments/odo-ai-backfill", { body })).status, 403);
+  assert.equal((await call("POST", "/api/assignments/odo-ai-backfill", { token: adminToken, body })).status, 403);
+
+  // chưa có key AI -> báo rõ
+  delete process.env.GEMINI_API_KEY;
+  delete process.env.ANTHROPIC_API_KEY;
+  assert.equal((await call("POST", "/api/assignments/odo-ai-backfill", { token: saToken, body })).status, 400);
+
+  process.env.GEMINI_API_KEY = "test";
+  const realFetch = global.fetch;
+  global.fetch = async (url, opts) => {
+    if (String(url).includes("generativelanguage")) {
+      return { ok: true, json: async () => ({ candidates: [{ content: { parts: [{ text: "1000" }] } }] }) };
+    }
+    if (String(url).startsWith("https://abc.supabase.co/")) {
+      return { ok: true, headers: { get: () => "image/jpeg" }, arrayBuffer: async () => new Uint8Array([1]).buffer };
+    }
+    return realFetch(url, opts);
+  };
+  process.env.SUPABASE_URL = "https://abc.supabase.co";
+  t.after(() => {
+    global.fetch = realFetch;
+    delete process.env.GEMINI_API_KEY;
+  });
+
+  const r = await call("POST", "/api/assignments/odo-ai-backfill", { token: saToken, body });
+  assert.equal(r.status, 200);
+  assert.equal(r.json.scanned, 2);
+  assert.equal(r.json.remaining, 0);
+
+  await ok.reload();
+  await bad.reload();
+  assert.equal(ok.odoCheckInAi, 1000);
+  assert.equal(ok.odoCheckInMismatch, false);
+  assert.equal(bad.odoCheckInAi, 1000);
+  assert.equal(bad.odoCheckInMismatch, true);
+  assert.equal(bad.odoCheckIn, 2000); // số tài xế nhập không bị đổi
+
+  // chạy lại: không còn chuyến nào cần quét
+  const again = await call("POST", "/api/assignments/odo-ai-backfill", { token: saToken, body });
+  assert.equal(again.json.scanned, 0);
+});

@@ -134,3 +134,6 @@ export const importAssignmentExcel = (file, onUploadProgress, duAn) => {
   );
 
 };
+// Super Admin - quét lại ảnh ODO chuyến cũ bằng AI (gọi lặp tới khi remaining = 0)
+export const backfillOdoAi = (payload) =>
+  api.post("/assignments/odo-ai-backfill", payload);
