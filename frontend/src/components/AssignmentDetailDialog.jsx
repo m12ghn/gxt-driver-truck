@@ -274,6 +274,18 @@ function CheckSection({
             </Typography>
           )}
 
+          {odoAi != null && odoMismatch && (
+            <Typography variant="caption" color="warning.main" sx={{ display: "block", mt: -1, mb: 1.5 }}>
+              AI đọc ảnh ODO: <b>{odoAi}</b> — LỆCH so với số tài xế nhập ({odo ?? "-"}). Vui lòng kiểm tra ảnh.
+            </Typography>
+          )}
+
+          {odoAi == null && odoMismatch && (
+            <Typography variant="caption" color="text.secondary" sx={{ display: "block", mt: -1, mb: 1.5 }}>
+              AI không đọc được ảnh ODO (mờ/lóa/thiếu) — vui lòng kiểm tra ảnh.
+            </Typography>
+          )}
+
 
           <InfoRow
             icon={<PlaceIcon sx={{ fontSize: 16, color: "text.secondary" }} />}
