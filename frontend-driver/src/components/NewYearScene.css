@@ -1,0 +1,181 @@
+.ny {
+  --ny-digits: "Barlow Condensed", "Roboto", sans-serif;
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  width: 100%;
+  min-height: 100vh;
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  color: #eaf3fb;
+  background: linear-gradient(180deg, #060b1a 0%, #0c1a35 60%);
+}
+
+.ny-stars {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+}
+/* Chân đèn luôn nằm ngay sau dãy nhà, dù màn hình cao hay thấp */
+.ny-beams {
+  position: absolute;
+  inset: auto 0 34px;
+  height: 460px;
+  z-index: -1;
+  background: linear-gradient(0deg, #17506a, rgba(18, 58, 79, 0) 70%);
+}
+.ny-stars {
+  background-image:
+    radial-gradient(1.2px 1.2px at 22px 34px, #fff, transparent),
+    radial-gradient(1px 1px at 96px 128px, #cfe3ff, transparent),
+    radial-gradient(1.4px 1.4px at 148px 62px, #fff, transparent),
+    radial-gradient(1px 1px at 58px 170px, #b9d4f5, transparent),
+    radial-gradient(1px 1px at 180px 194px, #fff, transparent);
+  background-size: 210px 220px;
+  opacity: 0.7;
+}
+.ny-beam {
+  position: absolute;
+  bottom: 0;
+  width: 150px;
+  height: 100%;
+  margin-left: -75px;
+  transform-origin: 50% 100%;
+  clip-path: polygon(49% 100%, 51% 100%, 100% 0, 0 0);
+  background: linear-gradient(0deg, rgba(196, 232, 255, 0.36), rgba(196, 232, 255, 0) 88%);
+  animation: ny-sweep 9s ease-in-out infinite alternate;
+}
+.ny-beam:nth-child(1) { left: 8%; --from: 4deg; --to: 30deg; }
+.ny-beam:nth-child(2) { left: 92%; --from: -30deg; --to: -6deg; animation-duration: 11s; }
+.ny-beam:nth-child(3) { left: 50%; --from: -16deg; --to: 16deg; animation-duration: 14s; opacity: 0.5; }
+@keyframes ny-sweep {
+  from { transform: rotate(var(--from)); }
+  to { transform: rotate(var(--to)); }
+}
+
+.ny-top {
+  position: relative;
+  padding: clamp(16px, 4vh, 44px) 16px 0;
+  text-align: center;
+}
+.ny-year {
+  font: 500 clamp(84px, 27vw, 128px) / 0.95 var(--ny-digits);
+  font-variant-numeric: tabular-nums;
+  background: linear-gradient(180deg, #fff 25%, #8fb4d2 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+.ny-after .ny-year {
+  background-image: linear-gradient(180deg, #fff6dc 20%, #ffc65c 100%);
+}
+.ny-lead, .ny-clock, .ny-thanks { text-shadow: 0 0 6px #08122a, 0 1px 3px #08122a; }
+.ny-lead { font-size: 20px; line-height: 1.35; font-weight: 500; }
+.ny-clock {
+  display: flex;
+  justify-content: center;
+  gap: 22px;
+  margin-top: 10px;
+}
+.ny-unit { min-width: 56px; }
+.ny-unit b {
+  display: block;
+  font: 400 46px / 1 var(--ny-digits);
+  font-variant-numeric: tabular-nums;
+  color: #fff;
+}
+.ny-unit span { font-size: 14px; color: #c3d5e5; }
+.ny-thanks {
+  max-width: 32ch;
+  margin: 12px auto 0;
+  font-size: 15px;
+  line-height: 1.45;
+  color: #dbe8f3;
+  text-wrap: balance;
+}
+
+.ny-road {
+  position: relative;
+  flex: 1 0 118px;
+  max-height: 240px;
+  margin-top: auto;
+  pointer-events: none;
+}
+.ny-city {
+  position: absolute;
+  left: 0;
+  bottom: 34px;
+  width: 100%;
+  height: 84px;
+}
+.ny-asphalt {
+  position: absolute;
+  inset: auto 0 0;
+  height: 34px;
+  background:
+    repeating-linear-gradient(90deg, #d9b45f 0 22px, transparent 22px 48px) 0 21px / 100% 2px no-repeat,
+    linear-gradient(180deg, #1d2a38, #0c141d);
+  border-top: 1px solid #33506a;
+}
+.ny-truck {
+  position: absolute;
+  left: 0;
+  bottom: 14px;
+  width: 124px;
+  animation: ny-drive 15s linear infinite;
+}
+.ny-truck + .ny-truck { animation-delay: -8.5s; }
+@keyframes ny-drive {
+  from { transform: translateX(-170px); }
+  to { transform: translateX(500px); }
+}
+
+.ny-body {
+  position: relative;
+  padding: 16px 16px max(20px, env(safe-area-inset-bottom));
+  background: #060d16;
+}
+
+.ny-banner {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  margin-bottom: 16px;
+  padding: 14px 16px;
+  border: 0;
+  border-radius: 12px;
+  text-align: left;
+  font: inherit;
+  color: #eaf3fb;
+  background: linear-gradient(120deg, #0a1630, #124455);
+  cursor: pointer;
+}
+.ny-banner:focus-visible { outline: 3px solid #ffc65c; outline-offset: 2px; }
+.ny-banner-title { display: block; font-size: 14px; line-height: 1.4; color: #c9dbe9; }
+.ny-banner-value {
+  display: block;
+  font: 500 32px / 1.1 "Barlow Condensed", "Roboto", sans-serif;
+  font-variant-numeric: tabular-nums;
+  color: #fff;
+}
+.ny-banner-cta { flex: none; font-size: 14px; font-weight: 500; color: #ffd98a; }
+
+@media (max-height: 700px) {
+  .ny-year { font-size: 76px; }
+  .ny-lead { font-size: 17px; }
+  .ny-unit b { font-size: 38px; }
+  .ny-road { flex-basis: 96px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ny-beam { animation: none; transform: rotate(var(--to)); }
+  .ny-truck { animation: none; transform: translateX(40px); }
+  .ny-truck + .ny-truck { transform: translateX(220px); }
+}

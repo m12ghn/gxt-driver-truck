@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import {
   Box,
@@ -7,11 +7,20 @@ import {
   TextField,
   Button,
   Stack,
+  ThemeProvider,
+  createTheme,
 } from "@mui/material";
 
 import { driverLogin } from "../api/authApi";
+import NewYearScene from "../components/NewYearScene";
+import { useNewYearPhase } from "../utils/newYear";
 
 const TEAL = "#0F9B94";
+
+// Ô nhập nền tối cho giao diện đêm giao thừa
+const nightTheme = createTheme({
+  palette: { mode: "dark", primary: { main: "#4fd1c9" } },
+});
 
 export default function Login() {
   const navigate = useNavigate();
@@ -19,6 +28,8 @@ export default function Login() {
   const [msnv, setMsnv] = useState("");
   const [matKhau, setMatKhau] = useState("");
   const [loading, setLoading] = useState(false);
+  const newYearPhase = useNewYearPhase();
+  const sceneRef = useRef(null);
 
   async function handleLogin() {
     if (!msnv || !matKhau) {
@@ -49,6 +60,65 @@ export default function Login() {
     } finally {
       setLoading(false);
     }
+  }
+
+  if (newYearPhase !== "off") {
+    return (
+      <NewYearScene ref={sceneRef} phase={newYearPhase}>
+        <ThemeProvider theme={nightTheme}>
+          <Stack
+            component="form"
+            spacing={1.5}
+            onSubmit={(e) => {
+              e.preventDefault();
+              handleLogin();
+            }}
+          >
+            <TextField
+              fullWidth
+              size="small"
+              label="Mã nhân viên"
+              value={msnv}
+              onChange={(e) => setMsnv(e.target.value)}
+            />
+            <TextField
+              fullWidth
+              size="small"
+              label="Mật khẩu"
+              type="password"
+              value={matKhau}
+              onChange={(e) => setMatKhau(e.target.value)}
+              helperText="Mật khẩu là số điện thoại của tài xế"
+            />
+            <Stack direction="row" spacing={1.5}>
+              <Button
+                type="submit"
+                variant="contained"
+                size="large"
+                disabled={loading}
+                sx={{
+                  flex: 1.3,
+                  bgcolor: TEAL,
+                  color: "#fff",
+                  fontWeight: 700,
+                  "&:hover": { bgcolor: "#0A7A74" },
+                }}
+              >
+                {loading ? "Đang đăng nhập..." : "Đăng nhập"}
+              </Button>
+              <Button
+                variant="outlined"
+                size="large"
+                onClick={() => sceneRef.current?.launch(5)}
+                sx={{ flex: 1, color: "#ffd98a", borderColor: "#8a7440", whiteSpace: "nowrap" }}
+              >
+                Bắn pháo hoa
+              </Button>
+            </Stack>
+          </Stack>
+        </ThemeProvider>
+      </NewYearScene>
+    );
   }
 
   return (

@@ -19,6 +19,7 @@ import DirectionsIcon from "@mui/icons-material/Directions";
 import { getTodayAssignment } from "../api/assignmentApi";
 import BottomNav from "../components/BottomNav";
 import NotificationBell from "../components/NotificationBell";
+import NewYearBanner from "../components/NewYearBanner";
 import CotList from "../components/CotList";
 import {
   directionsLabel,
@@ -162,6 +163,8 @@ export default function Home() {
         </Box>
 
       </Box>
+
+      <NewYearBanner />
 
       {loading && (
         <Box display="flex" justifyContent="center" mt={4}>
