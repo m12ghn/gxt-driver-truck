@@ -13,11 +13,20 @@ function Countdown() {
   ];
   if (days > 0) units.unshift(["ngày", days]);
 
+  // 10 giây cuối: đếm to giữa màn hình
+  if (days + hours + minutes === 0 && seconds <= 10) {
+    return (
+      <div className="ny-final" role="timer" key={seconds}>
+        {seconds}
+      </div>
+    );
+  }
+
   return (
     <div className="ny-clock" role="timer">
       {units.map(([label, value]) => (
         <div className="ny-unit" key={label}>
-          <b>{twoDigits(value)}</b>
+          <b key={value}>{twoDigits(value)}</b>
           <span>{label}</span>
         </div>
       ))}
@@ -47,6 +56,31 @@ function Truck() {
   );
 }
 
+// Đèn trời: [vị trí ngang %, cỡ px, số giây bay, trễ]
+const LANTERNS = [
+  [8, 20, 19, -3], [24, 13, 25, -14], [41, 17, 22, -8],
+  [60, 12, 27, -21], [76, 21, 20, -12], [91, 15, 24, -18],
+];
+
+function Lanterns() {
+  return (
+    <div className="ny-lanterns" aria-hidden="true">
+      {LANTERNS.map(([left, size, duration, delay]) => (
+        <i
+          key={left}
+          style={{
+            left: `${left}%`,
+            width: size,
+            height: size * 1.3,
+            animationDuration: `${duration}s, 5s`,
+            animationDelay: `${delay}s, ${delay}s`,
+          }}
+        />
+      ))}
+    </div>
+  );
+}
+
 // [x, rộng, cao] của từng toà nhà
 const BUILDINGS = [
   [0, 34, 40], [30, 22, 58], [56, 40, 34], [92, 20, 70], [116, 34, 46],
@@ -70,7 +104,8 @@ function City() {
                   width="3"
                   height="4"
                   fill="#ffd98a"
-                  opacity="0.8"
+                  className={(row + col + index) % 3 === 0 ? "ny-window ny-blink" : "ny-window"}
+                  style={{ animationDelay: `${-((index * 3 + row * 2 + col) % 9)}s` }}
                 />
               ) : null
             )
@@ -93,7 +128,10 @@ export default function NewYearScene({ ref, phase, children }) {
   return (
     <div className={after ? "ny ny-after" : "ny"}>
       <div className="ny-stars" />
-      <Fireworks ref={fireworksRef} auto={after} />
+      <div className="ny-stars ny-stars-2" />
+      <div className="ny-meteor" />
+      <Lanterns />
+      <Fireworks ref={fireworksRef} auto={after ? "party" : "calm"} />
 
       <div
         className="ny-top"

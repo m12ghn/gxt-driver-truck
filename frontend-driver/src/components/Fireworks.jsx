@@ -13,8 +13,8 @@ const between = (min, max) => min + Math.random() * (max - min);
 
 // Lớp pháo hoa vẽ bằng canvas, không chặn thao tác bấm bên dưới.
 // ref.launch(count) bắn count quả; ref.launchAt(clientX, clientY) bắn tới một điểm.
-// auto: tự bắn liên tục. Chỉ chạy vòng vẽ khi đang có pháo để đỡ hao pin.
-export default function Fireworks({ ref, auto = false }) {
+// auto: tự bắn, "calm" là thưa (lúc đếm ngược), "party" là dồn dập (sang năm mới). Chỉ chạy vòng vẽ khi đang có pháo để đỡ hao pin.
+export default function Fireworks({ ref, auto }) {
   const canvasRef = useRef(null);
   const engineRef = useRef(null);
 
@@ -27,6 +27,7 @@ export default function Fireworks({ ref, auto = false }) {
     let last = 0;
     let rockets = [];
     let sparks = [];
+    let flashes = [];
     const timers = new Set();
 
     function resize() {
@@ -41,17 +42,21 @@ export default function Fireworks({ ref, auto = false }) {
     function explode(rocket) {
       const colors = pick(PALETTES);
       const count = Math.min(70, MAX_SPARKS - sparks.length);
-      const power = between(120, 200);
+      const power = between(130, 230);
+      const shape = pick(["ball", "ball", "ring", "willow"]);
+      flashes.push({ x: rocket.x, y: rocket.y, radius: power * 0.6, color: colors[0], left: 0.28 });
       for (let i = 0; i < count; i += 1) {
         const angle = (i / count) * Math.PI * 2 + between(-0.05, 0.05);
-        const speed = power * Math.sqrt(between(0.08, 1));
-        const life = between(0.9, 1.7);
+        const speed =
+          power * (shape === "ring" ? between(0.88, 1) : Math.sqrt(between(0.08, 1)));
+        const life = shape === "willow" ? between(1.6, 2.6) : between(0.9, 1.7);
         sparks.push({
           x: rocket.x,
           y: rocket.y,
           vx: Math.cos(angle) * speed,
           vy: Math.sin(angle) * speed,
-          color: pick(colors),
+          color: shape === "willow" ? pick(PALETTES[0]) : pick(colors),
+          twinkle: Math.random() < 0.4,
           size: between(1, 2.2),
           life,
           left: life,
@@ -84,6 +89,19 @@ export default function Fireworks({ ref, auto = false }) {
         return false;
       });
 
+      // Quầng sáng loé lên lúc pháo nổ
+      flashes = flashes.filter((flash) => {
+        flash.left -= dt;
+        if (flash.left <= 0) return false;
+        const glow = ctx.createRadialGradient(flash.x, flash.y, 0, flash.x, flash.y, flash.radius);
+        glow.addColorStop(0, flash.color);
+        glow.addColorStop(1, "transparent");
+        ctx.globalAlpha = flash.left * 0.5;
+        ctx.fillStyle = glow;
+        ctx.fillRect(flash.x - flash.radius, flash.y - flash.radius, flash.radius * 2, flash.radius * 2);
+        return true;
+      });
+
       const drag = Math.exp(-1.7 * dt);
       sparks = sparks.filter((spark) => {
         spark.left -= dt;
@@ -92,7 +110,8 @@ export default function Fireworks({ ref, auto = false }) {
         spark.vy = spark.vy * drag + 70 * dt;
         spark.x += spark.vx * dt;
         spark.y += spark.vy * dt;
-        ctx.globalAlpha = Math.min(1, (spark.left / spark.life) * 1.6);
+        const fade = Math.min(1, (spark.left / spark.life) * 1.6);
+        ctx.globalAlpha = spark.twinkle ? fade * between(0.3, 1) : fade;
         ctx.fillStyle = spark.color;
         ctx.beginPath();
         ctx.arc(spark.x, spark.y, spark.size, 0, Math.PI * 2);
@@ -101,7 +120,7 @@ export default function Fireworks({ ref, auto = false }) {
       });
       ctx.globalAlpha = 1;
 
-      if (rockets.length || sparks.length) {
+      if (rockets.length || sparks.length || flashes.length) {
         frame = requestAnimationFrame(draw);
       } else {
         frame = 0;
@@ -130,7 +149,7 @@ export default function Fireworks({ ref, auto = false }) {
       for (let i = 0; i < count; i += 1) {
         const timer = setTimeout(() => {
           timers.delete(timer);
-          shoot(between(width * 0.12, width * 0.88), between(height * 0.08, height * 0.42));
+          shoot(between(width * 0.12, width * 0.88), between(height * 0.08, height * 0.5));
         }, i * 220);
         timers.add(timer);
       }
@@ -158,10 +177,11 @@ export default function Fireworks({ ref, auto = false }) {
   useEffect(() => {
     // Máy bật "giảm chuyển động" thì không tự bắn, vẫn bắn được bằng nút.
     if (!auto || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return undefined;
-    engineRef.current?.launch(4);
+    const party = auto === "party";
+    engineRef.current?.launch(party ? 6 : 2);
     const timer = setInterval(() => {
-      if (!document.hidden) engineRef.current?.launch(Math.random() < 0.35 ? 2 : 1);
-    }, 1500);
+      if (!document.hidden) engineRef.current?.launch(party && Math.random() < 0.5 ? 2 : 1);
+    }, party ? 1100 : 2600);
     return () => clearInterval(timer);
   }, [auto]);
 
